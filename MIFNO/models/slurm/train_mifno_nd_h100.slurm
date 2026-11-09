@@ -1,0 +1,72 @@
+#!/bin/bash
+#SBATCH --job-name=mifno_nd
+#SBATCH --account=odr@h100
+#SBATCH --constraint=h100
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --gres=gpu:4
+#SBATCH --cpus-per-task=96
+#SBATCH --hint=nomultithread
+#SBATCH --qos=qos_gpu_h100-t3
+#SBATCH --time=20:00:00
+#SBATCH --output=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/logs/slurm/%x_%j.out
+#SBATCH --error=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/logs/slurm/%x_%j.out
+
+# Dimensionless MIFNO (MIFNO_ND, report ch. 14) on HEMEWS-3D, 4 x H100, project odr.
+# Resubmits itself while the latest checkpoint exists (training stops ~1.5 epoch before
+# the wall-time limit, see @walltime_hours).
+# Smoke test:  sbatch --qos=qos_gpu_h100-dev --time=00:30:00 --export=ALL,SMOKE=1 train_mifno_nd_h100.slurm
+set -euo pipefail
+
+REPO=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS
+DATA=${HEMEWS_SCRATCH:-$SCRATCH/HEMEWS3D}
+LOGS=$REPO/MIFNO/logs/
+SMOKE=${SMOKE:-0}
+
+module purge
+module load arch/h100
+module load pytorch-gpu/py3/2.8.0
+export OMP_NUM_THREADS=8
+export PYTHONUNBUFFERED=1
+export NCCL_ASYNC_ERROR_HANDLING=1
+
+cd $REPO/MIFNO/models
+mkdir -p $LOGS/models $LOGS/loss
+
+# Output scale constant c_ref (computed once from 3000 training samples)
+[ -f $LOGS/scale_stats.npz ] || python compute_scale_stats.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train --n 3000 --out $LOGS/scale_stats.npz
+
+# Architecture of launch_mifno.sh: 16 layers, last 4 lift the 3rd axis from depth (32) to time (320)
+NLAYERS=16
+LIST_D12="$(printf '32 %.0s' $(seq 16))"
+LIST_M12="$(printf '16 %.0s' $(seq 16))"
+LIST_D3="$(printf '32 %.0s' $(seq 12))64 128 256 320"
+LIST_M3="$(printf '16 %.0s' $(seq 12))16 32 32 32"
+
+if [ "$SMOKE" = "1" ]; then
+    python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
+    EXTRA="@Ntrain 512 @Nval 128 @epochs 2 @additional_name -smoke"; WALL=0.4
+else
+    EXTRA="@Ntrain 27000 @Nval 2000 @epochs 200"; WALL=19.5
+fi
+NAME="MIFNO_ND3D-moment-dv16-${NLAYERS}layers-S32-T320-learningrate0p0004-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource-nd-tf16-cf0-film$( [ "$SMOKE" = "1" ] && echo -smoke || true)"
+LATEST=$LOGS/models/latest-$NAME.pt
+RESTART=""
+[ -f "$LATEST" ] && RESTART="@restart_model $LATEST" && echo "Resuming from $LATEST"
+
+srun torchrun --standalone --nproc_per_node=4 train.py \
+    @model_type MIFNO_ND @nlayers $NLAYERS @branching_index 4 @dv 16 \
+    @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
+    @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
+    @learning_rate 0.0004 @batch_size 8 @source_orientation moment @normalize_source \
+    @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $LOGS/scale_stats.npz \
+    @num_workers 12 @walltime_hours $WALL \
+    @dir_data_train $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train \
+    @dir_data_val $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val \
+    @dir_logs $LOGS $EXTRA $RESTART
+
+# Chain the next job while training is not finished
+if [ "$SMOKE" != "1" ] && [ -f "$LATEST" ]; then
+    echo "Latest checkpoint still present: resubmitting"
+    sbatch $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
+fi

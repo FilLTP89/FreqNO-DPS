@@ -14,14 +14,16 @@ import math
 from utils_models import get_batch_size, loss_criterion, RunningAverage, EarlyStopper
 from ffno_model import FFNO_3D
 from mifno_model import MIFNO_3D
-from dataloaders import GeologyTracesSourceDataset
+from mifno_nd_model import MIFNO_ND_3D
+from dataloaders import GeologyTracesSourceDataset, GeologyTracesSourceDatasetND
+from scaling import to_physical, COND_DIM, N_LAMBDA_REF, T_HAT_REF
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 from utils_metrics import lowpass_torch_butter
 from tqdm import tqdm
 
 parser = argparse.ArgumentParser(prefix_chars='@')
-parser.add_argument('@model_type', type=str, default="MIFNO", help="Architecture used: MIFNO or F-FNO")
+parser.add_argument('@model_type', type=str, default="MIFNO", help="Architecture used: MIFNO, MIFNO_ND (dimensionless, report ch. 14) or FFNO")
 parser.add_argument('@S_in', type=int, default=32, help="Size of the spatial input grid")
 parser.add_argument('@S_in_z', type=int, default=32, help="Size of the spatial input grid")
 parser.add_argument('@S_out', type=int, default=32, help="Size of the spatial output grid")
@@ -54,7 +56,14 @@ parser.add_argument('@restart_model', type=str, default="", help="Path to the mo
 parser.add_argument('@start_epoch', type=int, default=0, help="Epoch to start, >0 if initializing with a trained model")
 parser.add_argument('@seed', type=int, default=0, help="Seed to initialize pytorch")
 parser.add_argument('@downsample_k', type=int, default=1, help="Downsample factor along time axis (1 = no downsample)")
+parser.add_argument('@n_time_freqs', type=int, default=16, help="MIFNO_ND: number of sin/cos time features at the Q heads (up to fmax)")
+parser.add_argument('@n_coord_freqs', type=int, default=0, help="MIFNO_ND: number of sin/cos coordinate features per axis at P (up to 1 cycle per wavelength)")
+parser.add_argument('@no_film', action='store_true', help="MIFNO_ND: disable FiLM conditioning of the Q heads")
+parser.add_argument('@scale_stats', type=str, default='', help="MIFNO_ND: npz with c_ref (compute_scale_stats.py)")
+parser.add_argument('@num_workers', type=int, default=8, help="Dataloader workers per GPU")
+parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
 options = parser.parse_args().__dict__
+t_start = timeit.default_timer()
 
 torch.manual_seed(options['seed'])
 torch.backends.cudnn.benchmark = False
@@ -102,16 +111,29 @@ if __name__ == '__main__':
     world_size = dist.get_world_size()
     verbose = 2 if rank == 0 else 0
 
-    train_data = GeologyTracesSourceDataset(options['dir_data_train'], S_in=S_in, S_in_z=S_in_z,
+    is_nd = model_type == 'MIFNO_ND'
+    c_ref = 1.0
+    if is_nd:
+        if options['scale_stats'] == '':
+            raise Exception("MIFNO_ND needs @scale_stats (run compute_scale_stats.py first)")
+        c_ref = float(np.load(options['scale_stats'])['c_ref'])
+
+    if is_nd:
+        train_data = GeologyTracesSourceDatasetND(options['dir_data_train'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
+                                                  S_out=S_out, N=Ntrain, c_ref=c_ref)
+        val_data = GeologyTracesSourceDatasetND(options['dir_data_val'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
+                                                S_out=S_out, N=Nval, c_ref=c_ref)
+    else:
+        train_data = GeologyTracesSourceDataset(options['dir_data_train'], S_in=S_in, S_in_z=S_in_z,
+                                              S_out=S_out, T_out=T_out,
+                                              transform_a='normal', N=Ntrain, orientation=source_orientation, 
+                                              transform_position=transform_position, transform_angle='unit',
+                                              transform_traces=normalize_traces)
+        val_data = GeologyTracesSourceDataset(options['dir_data_val'], S_in=S_in, S_in_z=S_in_z,
                                             S_out=S_out, T_out=T_out,
-                                            transform_a='normal', N=Ntrain, orientation=source_orientation, 
+                                            transform_a='normal', N=Nval, orientation=source_orientation,
                                             transform_position=transform_position, transform_angle='unit',
                                             transform_traces=normalize_traces)
-    val_data = GeologyTracesSourceDataset(options['dir_data_val'], S_in=S_in, S_in_z=S_in_z,
-                                          S_out=S_out, T_out=T_out,
-                                          transform_a='normal', N=Nval, orientation=source_orientation,
-                                          transform_position=transform_position, transform_angle='unit',
-                                          transform_traces=normalize_traces)
         
     train_sampler = torch.utils.data.distributed.DistributedSampler(train_data,
                                                                     shuffle=True,
@@ -121,14 +143,15 @@ if __name__ == '__main__':
     train_loader = torch.utils.data.DataLoader(train_data,
                                                batch_size=batch_size,
                                                pin_memory=True,
-                                               num_workers=2,
+                                               num_workers=options['num_workers'],
+                                               persistent_workers=True,
                                                sampler=train_sampler
     )
     
     val_loader = torch.utils.data.DataLoader(val_data,
                                              batch_size=batch_size,
                                              shuffle=True,
-                                             num_workers=2)
+                                             num_workers=options['num_workers'])
 
     if verbose:
         print(f'using {len(train_data)} training data and {len(val_data)} validation data')
@@ -153,6 +176,8 @@ if __name__ == '__main__':
         name_config += "-normedsource"
     if normalize_traces is not None:
         name_config += "-normedtraces"
+    if is_nd:
+        name_config += f"-nd-tf{options['n_time_freqs']}-cf{options['n_coord_freqs']}" + ("-nofilm" if options['no_film'] else "-film")
     name_config += options['additional_name']
 
     ## Build the initial model
@@ -181,6 +206,17 @@ if __name__ == '__main__':
         else:
             raise Exception(f"source {source_orientation} is not defined")
     
+    if model_type == 'MIFNO_ND':
+        branching_index = options['branching_index']
+        input_dim = 1   # log(Vs/V0); coordinates are built inside the model
+        output_dim = 1
+        source_dim = 9  # normalised position + unit moment tensor
+        model = MIFNO_ND_3D(list_D1, list_D2, list_D3, list_M1, list_M2, list_M3, dv,
+                            output_dim=output_dim, source_dim=source_dim, cond_dim=COND_DIM,
+                            branching_index=branching_index, n_layers=nlayers, padding=padding,
+                            n_time_freqs=options['n_time_freqs'], n_coord_freqs=options['n_coord_freqs'],
+                            use_film=not options['no_film'])
+
     if model_type == 'FFNO':
         list_dv = np.array(options['list_dv']).astype(int)
         if source_orientation == 'angle':
@@ -206,7 +242,7 @@ if __name__ == '__main__':
     
     
     if rank == 0:
-        if model_type == 'MIFNO':
+        if model_type in ('MIFNO', 'MIFNO_ND'):
             with open(f"{dir_logs}models/architecture-{name_config}-epochs{epochs}.json", mode='w', encoding='utf-8') as param_file:
                 json.dump({'architecture':{'model type':model_type,
                                            'input dim':input_dim,
@@ -222,7 +258,12 @@ if __name__ == '__main__':
                                            'list M2':list(list_M2.astype(float)),
                                            'list M3':list(list_M3.astype(float)),
                                            'padding':padding,
+                                           'n time freqs':options['n_time_freqs'] if is_nd else None,
+                                           'n coord freqs':options['n_coord_freqs'] if is_nd else None,
+                                           'film':(not options['no_film']) if is_nd else None,
                             },
+                           'scaling':{'c_ref':c_ref, 'n_lambda_ref':N_LAMBDA_REF, 't_hat_ref':T_HAT_REF,
+                                      'U':'c_ref M0 fmax / (rho Vs_src^1.5 V0^1.5 R)', 'a_in':'log(Vs/V0)'} if is_nd else None,
                            
                            'optimization':{'weight decay':weight_decay,
                                            'patience':patience,
@@ -279,6 +320,11 @@ if __name__ == '__main__':
                 }, param_file)
 
     
+    # Store losses history (overwritten when resuming)
+    train_history = {'loss_relative':[], 'loss_absolute':[]}
+    val_history = {'loss_relative':[], 'loss_absolute':[], 'loss_relative_physical':[]}
+    best_loss = np.inf
+
     restore_optim = None
     if restart_model != "":  # initialize weights with a trained model
         ckpt = torch.load(restart_model, map_location=device)
@@ -325,11 +371,6 @@ if __name__ == '__main__':
             nb_params += torch.numel(layer)
         print(f'Total nb of parameters : {nb_params:.2e}')
 
-    # Store losses history
-    train_history = {'loss_relative':[], 'loss_absolute':[]}
-    val_history = {'loss_relative':[], 'loss_absolute':[]}
-    best_loss = np.inf
-
     
     ### OPTIMIZER
     global_bs = batch_size * world_size
@@ -337,7 +378,7 @@ if __name__ == '__main__':
     optimizer = optim.Adam(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999))
 
     lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, 'min', factor=0.5, patience=15, verbose=True
+        optimizer, 'min', factor=0.5, patience=15
     )
  
     early_stopper = EarlyStopper(patience=patience, min_delta=0.0001)
@@ -348,6 +389,28 @@ if __name__ == '__main__':
         if verbose:
             print(f"Optimizer and scheduler restored from checkpoint")
     
+    def run_batch(batch):
+        ''' returns predictions, targets, batch size and per-sample U (None for MIFNO) '''
+        a = batch[0].to(device, non_blocking=True)
+        u = tuple(batch[i].to(device, non_blocking=True) for i in (1, 2, 3))
+        s = batch[4].to(device, non_blocking=True)
+        if is_nd:
+            U = batch[5].to(device)
+            cond = batch[6].to(device)
+            L_over_lam = batch[7].to(device)
+            dt_hat = batch[8].to(device)
+            k = options['downsample_k']
+            out = model(a, s, cond, L_over_lam, dt_hat * k)
+        else:
+            U = None
+            out = model(a, s)
+        k = options['downsample_k']
+        u = tuple(ui[:, :, :, ::k, :] for ui in u)
+        return out, u, get_batch_size(a), U
+
+    time_stop = False
+    last_epoch_saved = start_epoch
+    epoch_times = []
     ### TRAINING       
     for ep in range(start_epoch, epochs):
         train_sampler.set_epoch(ep)
@@ -366,18 +429,7 @@ if __name__ == '__main__':
         
         # training
         for _ in pbar:
-            a = _[0].to(device)
-            uE = _[1].to(device)
-            uN = _[2].to(device)
-            uZ = _[3].to(device)
-            s  = _[4].to(device)
-            outE, outN, outZ = model(a, s)
-
-
-            k = options['downsample_k']
-            uE_ds = uE[:, :, :, ::k, :]
-            uN_ds = uN[:, :, :, ::k, :]
-            uZ_ds = uZ[:, :, :, ::k, :]
+            (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, _U = run_batch(_)
 
             loss_rel = loss_criterion((outE, outN, outZ),
                                     (uE_ds, uN_ds, uZ_ds),
@@ -386,8 +438,8 @@ if __name__ == '__main__':
                                     (uE_ds, uN_ds, uZ_ds),
                                     loss_weights, relative=False)
             
-            train_losses_relative.update(loss_rel.item(), get_batch_size(a))
-            train_losses_absolute.update(loss_abs.item(), get_batch_size(a))
+            train_losses_relative.update(loss_rel.item(), nb)
+            train_losses_absolute.update(loss_abs.item(), nb)
             
             # compute gradients and update parameters
             optimizer.zero_grad()
@@ -406,20 +458,15 @@ if __name__ == '__main__':
             with torch.no_grad():
                 val_losses_relative = RunningAverage()
                 val_losses_absolute = RunningAverage()
+                val_losses_physical = RunningAverage()
 
-                # training
                 for _ in val_loader:
-                    a = _[0].to(device)
-                    uE = _[1].to(device)
-                    uN = _[2].to(device)
-                    uZ = _[3].to(device)
-                    s  = _[4].to(device)
-                    outE, outN, outZ = model(a, s)
-
-                    k = options['downsample_k']
-                    uE_ds = uE[:, :, :, ::k, :]
-                    uN_ds = uN[:, :, :, ::k, :]
-                    uZ_ds = uZ[:, :, :, ::k, :]
+                    (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_)
+                    if is_nd:  # relative error back in physical units (sanity check of the scaling)
+                        loss_phys = loss_criterion(tuple(to_physical(o, U) for o in (outE, outN, outZ)),
+                                                   tuple(to_physical(o, U) for o in (uE_ds, uN_ds, uZ_ds)),
+                                                   loss_weights, relative=True)
+                        val_losses_physical.update(loss_phys.item(), nb)
 
                     # existing
                     loss_rel_val = loss_criterion((outE, outN, outZ),
@@ -429,17 +476,19 @@ if __name__ == '__main__':
                                             (uE_ds, uN_ds, uZ_ds),
                                             loss_weights, relative=False)
                     
-                    val_losses_relative.update(loss_rel_val.item(), get_batch_size(a))
-                    val_losses_absolute.update(loss_abs_val.item(), get_batch_size(a))
+                    val_losses_relative.update(loss_rel_val.item(), nb)
+                    val_losses_absolute.update(loss_abs_val.item(), nb)
 
                 val_history['loss_relative'].append(val_losses_relative.avg)
                 val_history['loss_absolute'].append(val_losses_absolute.avg)
+                val_history.setdefault('loss_relative_physical', []).append(val_losses_physical.avg)
                 lr_scheduler.step(val_losses_relative.avg) 
             
 
             t2 = timeit.default_timer()
             print(f'Epoch {ep+1}/{epochs}: {t2-t1:.2f}s - Training loss = {train_losses_relative.avg:.5f} - Validation loss = {val_losses_relative.avg:.5f}'\
-                  f' - Training accuracy = {train_losses_absolute.avg:.5f} - Validation accuracy = {val_losses_absolute.avg:.5f}')
+                  f' - Training accuracy = {train_losses_absolute.avg:.5f} - Validation accuracy = {val_losses_absolute.avg:.5f}'
+                  + (f' - Validation loss (physical units) = {val_losses_physical.avg:.5f}' if is_nd else ''), flush=True)
 
             # save the model
             if val_losses_relative.avg < best_loss:
@@ -460,6 +509,13 @@ if __name__ == '__main__':
             if early_stopper.early_stop(val_losses_relative.avg):
                 should_stop.fill_(1)
 
+            # stop before the wall-time limit; the latest checkpoint is kept for resubmission
+            epoch_times.append(t2 - t1)
+            elapsed_h = (timeit.default_timer() - t_start) / 3600
+            if options['walltime_hours'] > 0 and elapsed_h + 1.5 * max(epoch_times) / 3600 > options['walltime_hours']:
+                print(f'Stopping at epoch {ep+1} before the wall-time limit ({elapsed_h:.2f} h elapsed)', flush=True)
+                should_stop.fill_(2)
+
             # save intermediate losses
             if ep%2==0:
                 with h5py.File(f'{dir_logs}loss/loss-{name_config}-epoch{ep}on{epochs}.h5', 'w') as f:
@@ -475,12 +531,18 @@ if __name__ == '__main__':
 
                 last_epoch_saved = ep # to remove the last intermediate save at the end
 
+
         dist.broadcast(should_stop, src=0)
+        if should_stop.item() == 2:
+            time_stop = True
+            break
         if should_stop.item() == 1:
             break
                 
 
-    if rank == 0:
+    if rank == 0 and time_stop:
+        print('Wall-time stop: keeping latest checkpoint for the next job', flush=True)
+    if rank == 0 and not time_stop:
         # save the final loss
         with h5py.File(f'{dir_logs}loss/loss-{name_config}-epochs{ep+1}.h5', 'w') as f:
             f.create_dataset('epochs', data=np.arange(start_epoch, ep+1))
@@ -489,7 +551,8 @@ if __name__ == '__main__':
             f.create_dataset('val_loss_relative', data=val_history['loss_relative'])
             f.create_dataset('val_loss_absolute', data=val_history['loss_absolute'])
             
-        os.remove(f'{dir_logs}loss/loss-{name_config}-epoch{last_epoch_saved}on{epochs}.h5')
+        if os.path.exists(f'{dir_logs}loss/loss-{name_config}-epoch{last_epoch_saved}on{epochs}.h5'):
+            os.remove(f'{dir_logs}loss/loss-{name_config}-epoch{last_epoch_saved}on{epochs}.h5')
             
         # rename the model in case the training stopped before the final epoch
         if ep!= epochs-1:

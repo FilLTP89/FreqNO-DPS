@@ -3,6 +3,10 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 import h5py
+try:
+    from scaling import read_meta, compute_scales
+except ImportError:
+    from MIFNO.models.scaling import read_meta, compute_scales
 
 
 class Normalization:
@@ -209,3 +213,53 @@ class GeologyTracesSourceDataset(Dataset):
         f.close()
 
         return a, uE, uN, uZ, s, norm_cst
+
+
+class GeologyTracesSourceDatasetND(Dataset):
+    ''' Dimensionless version of GeologyTracesSourceDataset (MIFNO_ND, report ch. 14).
+
+    Every scale is computed per sample (see scaling.py), so domains of other sizes,
+    velocities, bands and source magnitudes give O(1) inputs and outputs:
+      a_in   = log(a / V0)                         V0: harmonic mean of Vs
+      s_vec  = [xs/Lx, ys/Ly, -zs/Lz, moment/M0]   unit mechanism, magnitude removed
+      u_hat  = u / U                               U = c_ref M0 fmax / (rho Vs_src^1.5 V0^1.5 R)
+    and the scales come back as conditioning tensors.
+
+    Returns (a_in, uE_hat, uN_hat, uZ_hat, s_vec, U, cond, L_over_lam, dt_hat)
+    '''
+    def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, N=None, c_ref=1.0):
+        self.T_out = T_out
+        self.S_in = S_in
+        self.S_in_z = S_in_z
+        self.S_out = S_out
+        self.c_ref = c_ref
+
+        self.all_files = []
+        for indiv_dir_data in dir_data:
+            l = [item for item in os.listdir(indiv_dir_data) if item[:6] == 'sample']
+            if len(l) == 0:
+                raise Exception(f"folder {indiv_dir_data} is empty")
+            self.all_files += [indiv_dir_data + '/' + li for li in l]
+        self.all_files = sorted(self.all_files, key=lambda p: int(re.search(r'sample(\d+)', p).group(1)))
+        if N is not None:
+            self.all_files = self.all_files[:N]
+
+    def __len__(self):
+        return len(self.all_files)
+
+    def __getitem__(self, idx):
+        with h5py.File(self.all_files[idx], 'r') as f:
+            meta = read_meta(f)
+            a = f['a'][:self.S_in, :self.S_in, :self.S_in_z].astype(np.float32)
+            s_raw = f['s'][:].astype(np.float64) if 's' in f.keys() else np.array([4800., 4800., -8400.])
+            moment = f['moment'][:].astype(np.float64)
+            u = [f[k][:self.S_out, :self.S_out, :self.T_out].astype(np.float32) for k in ('uE', 'uN', 'uZ')]
+
+        sc = compute_scales(a, s_raw, moment, meta, c_ref=self.c_ref)
+        a_in = np.log(a / sc['V0'])[..., None].astype(np.float32)
+        pos = s_raw / np.array([meta['Lx'], meta['Ly'], -meta['Lz']])
+        s_vec = np.concatenate([pos, moment / sc['M0']]).astype(np.float32)[None, :]
+        u_hat = [(ui / sc['U'])[..., None].astype(np.float32) for ui in u]
+
+        return (a_in, u_hat[0], u_hat[1], u_hat[2], s_vec,
+                np.float32(sc['U']), sc['cond'], sc['L_over_lam'], sc['dt_hat'])

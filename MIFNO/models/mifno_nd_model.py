@@ -1,0 +1,176 @@
+"""Dimensionless MIFNO (MIFNO_ND), following ch. 14 of the FWI report.
+
+Differences with MIFNO_3D (same trunk, same source branch):
+  * P-net coordinates are built on the fly from the physical domain size, in units of the
+    reference wavelength lambda0 = V0 / fmax, divided by N_LAMBDA_REF so that HEMEWS-3D
+    stays in [0, 1] and larger domains (in wavelengths) map beyond 1.
+  * The source branch receives the unit mechanism and the conditioning vector
+    (velocity contrast, wavelengths per domain, aspect ratio, dt in periods, Vs_src/V0;
+    all dimensionless, V0 itself is not an input).
+  * Time is indexed explicitly at the Q projection: t_hat = n * dt_hat (periods of fmax),
+    computed on the fly from the output length, encoded with sin/cos features.
+  * Q heads are FiLM-conditioned two-layer perceptrons (with a nonlinearity) whose
+    modulation is computed from the conditioning vector and the source.
+  * The output is dimensionless; multiply by U (scaling.to_physical) to get m/s.
+"""
+import math
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+try:
+    from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d
+    from scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
+except ImportError:
+    from MIFNO.models.utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d
+    from MIFNO.models.scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
+
+
+class FiLMHead(nn.Module):
+    ''' Q head: Linear -> FiLM(gamma, beta) -> GELU -> Linear '''
+    def __init__(self, in_dim, hidden, out_dim):
+        super().__init__()
+        self.fc1 = WNLinear(in_dim, hidden, wnorm=True)
+        self.fc2 = WNLinear(hidden, out_dim, wnorm=True)
+
+    def forward(self, y, gamma=None, beta=None):
+        h = self.fc1(y)
+        if gamma is not None:
+            shape = (h.shape[0],) + (1,) * (h.ndim - 2) + (h.shape[-1],)
+            h = h * (1 + gamma.reshape(shape)) + beta.reshape(shape)
+        return self.fc2(F.gelu(h))
+
+
+class MIFNO_ND_3D(nn.Module):
+    def __init__(self, list_D1, list_D2, list_D3, list_M1, list_M2, list_M3,
+                 width, output_dim=1, source_dim=9, cond_dim=COND_DIM,
+                 branching_index=4, n_layers=16, padding=0,
+                 n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
+                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF):
+        super().__init__()
+        self.width = width
+        self.output_dim = output_dim
+        self.source_dim = source_dim
+        self.cond_dim = cond_dim
+        self.list_D1 = np.array(list_D1) + padding
+        self.list_D2 = np.array(list_D2) + padding
+        self.list_D3 = np.array(list_D3)
+        self.n_layers = n_layers
+        self.branching_index = branching_index
+        self.padding = padding
+        self.n_time_freqs = n_time_freqs
+        self.n_coord_freqs = n_coord_freqs
+        self.use_film = use_film
+        self.register_buffer('n_lambda_ref', torch.tensor(float(n_lambda_ref)))
+        self.register_buffer('t_hat_ref', torch.tensor(float(t_hat_ref)))
+
+        # P: geology + 3 coordinates (+ sin/cos features per axis)
+        coord_dim = 3 * (1 + 2 * n_coord_freqs)
+        self.P = WNLinear(1 + coord_dim, width, wnorm=True)
+
+        self.spectral_layers = nn.ModuleList([])
+        self.modif_layers = nn.ModuleList([])
+        for i in range(n_layers):
+            w = width if i < branching_index else 3 * width
+            self.spectral_layers.append(FactorizedSpectralConv3d(
+                in_dim=w, out_dim=w, D1=self.list_D1[i], D2=self.list_D2[i], D3=self.list_D3[i],
+                modes_x=list_M1[i], modes_y=list_M2[i], modes_z=list_M3[i],
+                forecast_ff=None, backcast_ff=None, fourier_weight=None, factor=4,
+                ff_weight_norm=True, n_ff_layers=2, layer_norm=False, use_fork=False, dropout=0.0))
+            self.modif_layers.append(ModifyDimensions3d(self.list_D1[i], self.list_D2[i], self.list_D3[i], w, w))
+
+        # Source branch (as MIFNO_3D) fed with [unit mechanism, conditioning]
+        bi = branching_index - 1
+        self.D1s, self.D2s, self.D3s = self.list_D1[bi], self.list_D2[bi], self.list_D3[bi]
+        self.T1, self.T2, self.T3 = 2 * list_M1[bi], 2 * list_M2[bi], 2 * list_M3[bi]
+        self.MLP1 = nn.Sequential(nn.Linear(source_dim + cond_dim, 128), nn.ReLU(),
+                                  nn.Linear(128, self.T1 * self.T2))
+        self.Conv2 = nn.Sequential(nn.Conv2d(1, 8, kernel_size=3, padding='same'), nn.ReLU(),
+                                   nn.Conv2d(8, self.T3, kernel_size=3, padding='same'))
+        self.Conv3 = nn.Sequential(nn.Conv3d(1, width // 2, kernel_size=3, padding='same'), nn.ReLU(),
+                                   nn.Conv3d(width // 2, width, kernel_size=3, padding='same'))
+        self.modif_dim_source = ModifyDimensions3d(self.D1s, self.D2s, self.D3s, width, width)
+
+        # Q heads with time index and FiLM
+        q_in = 3 * width + 1 + 2 * n_time_freqs
+        self.QE = FiLMHead(q_in, hidden_q, output_dim)
+        self.QN = FiLMHead(q_in, hidden_q, output_dim)
+        self.QZ = FiLMHead(q_in, hidden_q, output_dim)
+        if use_film:
+            self.film = nn.Sequential(nn.Linear(cond_dim + source_dim, 128), nn.GELU(),
+                                      nn.Linear(128, 3 * 2 * hidden_q))
+            nn.init.zeros_(self.film[-1].weight)   # identity modulation at initialisation
+            nn.init.zeros_(self.film[-1].bias)
+        self.hidden_q = hidden_q
+
+    # ---------------------------------------------------------------- encodings
+    def get_grid(self, shape, L_over_lam, device):
+        ''' coordinates in wavelengths / n_lambda_ref, per sample. L_over_lam: (B, 3) '''
+        B, n1, n2, n3 = shape[0], shape[1], shape[2], shape[3]
+        axes = []
+        for k, n in enumerate((n1, n2, n3)):
+            lin = torch.linspace(0, 1, n, device=device)
+            axes.append(lin[None, :] * L_over_lam[:, k:k + 1])          # (B, n) in wavelengths
+        g1 = axes[0][:, :, None, None].expand(B, n1, n2, n3)
+        g2 = axes[1][:, None, :, None].expand(B, n1, n2, n3)
+        g3 = axes[2][:, None, None, :].expand(B, n1, n2, n3)
+        feats = []
+        for g in (g1, g2, g3):
+            feats.append(g / self.n_lambda_ref)
+            for k in range(1, self.n_coord_freqs + 1):
+                ang = 2 * math.pi * g * k / self.n_coord_freqs          # up to 1 cycle per wavelength
+                feats += [torch.sin(ang), torch.cos(ang)]
+        return torch.stack(feats, dim=-1)
+
+    def time_features(self, T, dt_hat, device):
+        ''' gamma(t_hat) with t_hat in periods of fmax. dt_hat: (B,) -> (B, T, 1+2K) '''
+        n = torch.arange(T, device=device, dtype=torch.float32)
+        t = n[None, :] * dt_hat[:, None]                                 # (B, T)
+        feats = [t / self.t_hat_ref]
+        for k in range(1, self.n_time_freqs + 1):
+            ang = 2 * math.pi * t * k / self.n_time_freqs                 # k/K cycles per period, up to fmax
+            feats += [torch.sin(ang), torch.cos(ang)]
+        return torch.stack(feats, dim=-1)
+
+    # ---------------------------------------------------------------- forward
+    def forward(self, x, s, cond, L_over_lam, dt_hat):
+        ''' x: (B, X, Y, Z, 1) log(Vs/V0); s: (B, 1, source_dim); cond: (B, cond_dim);
+        L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods '''
+        B = x.shape[0]
+        s = s.reshape(B, -1)
+        grid = self.get_grid(x.shape, L_over_lam, x.device)
+        x = self.P(torch.cat((x, grid), dim=-1)).permute(0, 4, 1, 2, 3)
+        if self.padding != 0:
+            x = F.pad(x, [0, 0, 0, self.padding, 0, self.padding])
+
+        for i in range(self.branching_index):
+            b, _ = self.spectral_layers[i](x)
+            x = self.modif_layers[i](x) + b
+
+        sc = torch.cat((s, cond), dim=-1)
+        s1 = self.MLP1(sc).reshape(B, 1, self.T1, self.T2)
+        s3 = self.modif_dim_source(self.Conv3(self.Conv2(s1).unsqueeze(1)))
+        y = torch.cat((x + s3, x - s3, x * s3), dim=1)
+
+        for i in range(self.branching_index, self.n_layers):
+            b, _ = self.spectral_layers[i](y)
+            y = self.modif_layers[i](y) + b
+        if self.padding != 0:
+            y = y[..., :-self.padding, :-self.padding, :]
+
+        yf = y.permute(0, 2, 3, 4, 1)                                    # (B, X, Y, T, 3w)
+        X, Y, T = yf.shape[1:4]
+        tf = self.time_features(T, dt_hat, yf.device)                    # (B, T, F)
+        tf = tf[:, None, None, :, :].expand(B, X, Y, T, tf.shape[-1])
+        yf = torch.cat((yf, tf), dim=-1)
+
+        if self.use_film:
+            gb = self.film(sc).reshape(B, 3, 2, self.hidden_q)
+            mods = [(gb[:, c, 0], gb[:, c, 1]) for c in range(3)]
+        else:
+            mods = [(None, None)] * 3
+        uE = self.QE(yf, *mods[0])
+        uN = self.QN(yf, *mods[1])
+        uZ = self.QZ(yf, *mods[2])
+        return uE, uN, uZ
