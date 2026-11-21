@@ -22,6 +22,11 @@ REPO=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS
 DATA=${HEMEWS_SCRATCH:-$SCRATCH/HEMEWS3D}
 LOGS=$REPO/MIFNO/logs/
 SMOKE=${SMOKE:-0}
+# Hyper-parameter overrides (defaults = first full run, job 549633). Exported, so resubmits keep them.
+LR=${LR:-0.0004}
+CLIP=${CLIP:-1.0}
+TAG=${TAG:-}
+export LR CLIP TAG
 
 module purge
 module load arch/h100
@@ -49,9 +54,9 @@ if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
     EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke"; WALL=0.4
 else
-    EXTRA="@Ntrain 27000 @Nval 2000 @epochs 200"; WALL=19.5
+    EXTRA="@Ntrain 27000 @Nval 2000 @epochs 200${TAG:+ @additional_name $TAG}"; WALL=19.5
 fi
-NAME="MIFNO_ND3D-moment-dv16-${NLAYERS}layers-S32-T320-learningrate0p0004-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource-nd-tf16-cf0-film$( [ "$SMOKE" = "1" ] && echo -smoke || true)"
+NAME="MIFNO_ND3D-moment-dv16-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource-nd-tf16-cf0-film$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
 LATEST=$LOGS/models/latest-$NAME.pt
 RESTART=""
 [ -f "$LATEST" ] && RESTART="@restart_model $LATEST" && echo "Resuming from $LATEST"
@@ -60,7 +65,7 @@ srun torchrun --standalone --nproc_per_node=4 train.py \
     @model_type MIFNO_ND @nlayers $NLAYERS @branching_index 4 @dv 16 \
     @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
     @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
-    @learning_rate 0.0004 @batch_size 8 @source_orientation moment @normalize_source \
+    @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \
     @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $LOGS/scale_stats.npz \
     @num_workers 12 @walltime_hours $WALL \
     @dir_data_train $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train \
@@ -70,5 +75,5 @@ srun torchrun --standalone --nproc_per_node=4 train.py \
 # Chain the next job while training is not finished
 if [ "$SMOKE" != "1" ] && [ -f "$LATEST" ]; then
     echo "Latest checkpoint still present: resubmitting"
-    sbatch $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
+    sbatch --export=ALL $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
 fi
