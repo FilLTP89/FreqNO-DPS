@@ -363,7 +363,9 @@ if __name__ == '__main__':
         print(f"Num trainable params: {sum(p.numel() for p in trainable_params):.2e}")
 
     model.to(device)
-    model = DDP(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=False)
+    # broadcast_buffers=False: buffers are constants, and validation runs on rank 0 only (no collective may run there)
+    model = DDP(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=False,
+                broadcast_buffers=False)
 
 
     if verbose:
@@ -390,7 +392,8 @@ if __name__ == '__main__':
         if verbose:
             print(f"Optimizer and scheduler restored from checkpoint")
     
-    def run_batch(batch):
+    def run_batch(batch, net=None):
+        net = model if net is None else net
         ''' returns predictions, targets, batch size and per-sample U (None for MIFNO) '''
         a = batch[0].to(device, non_blocking=True)
         u = tuple(batch[i].to(device, non_blocking=True) for i in (1, 2, 3))
@@ -401,10 +404,10 @@ if __name__ == '__main__':
             L_over_lam = batch[7].to(device)
             dt_hat = batch[8].to(device)
             k = options['downsample_k']
-            out = model(a, s, cond, L_over_lam, dt_hat * k)
+            out = net(a, s, cond, L_over_lam, dt_hat * k)
         else:
             U = None
-            out = model(a, s)
+            out = net(a, s)
         k = options['downsample_k']
         u = tuple(ui[:, :, :, ::k, :] for ui in u)
         return out, u, get_batch_size(a), U
@@ -423,7 +426,7 @@ if __name__ == '__main__':
             print(f"[epoch {ep+1}] lr = {lr:.3e}")
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
-        n_skipped, max_gnorm = 0, 0.0
+        n_skipped, max_gnorm, gnorms = 0, 0.0, []
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
         else:
@@ -456,9 +459,16 @@ if __name__ == '__main__':
             else:
                 n_skipped += 1
             max_gnorm = max(max_gnorm, float(gnorm) if torch.isfinite(gnorm) else float('inf'))
+            if torch.isfinite(gnorm):
+                gnorms.append(float(gnorm))
         
         if rank == 0:
             print(f'[epoch {ep+1}] max grad norm before clipping = {max_gnorm:.3e}, skipped steps = {n_skipped}', flush=True)
+        g = np.array(gnorms) if gnorms else np.array([np.nan])
+        for key, val in (('grad_norm_mean', float(g.mean())), ('grad_norm_p99', float(np.quantile(g, 0.99))),
+                         ('grad_norm_max_finite', float(g.max())), ('skipped_steps', n_skipped),
+                         ('lr', optimizer.param_groups[0]['lr'])):
+            train_history.setdefault(key, []).append(val)
         train_history['loss_relative'].append(train_losses_relative.avg)
         train_history['loss_absolute'].append(train_losses_absolute.avg)
 
@@ -472,7 +482,8 @@ if __name__ == '__main__':
                 val_losses_physical = RunningAverage()
 
                 for _ in val_loader:
-                    (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_)
+                    # validation on rank 0 only: bypass the DDP wrapper so no collective is issued
+                    (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_, net=model.module)
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)
                         loss_phys = loss_criterion(tuple(to_physical(o, U) for o in (outE, outN, outZ)),
                                                    tuple(to_physical(o, U) for o in (uE_ds, uN_ds, uZ_ds)),
@@ -517,6 +528,12 @@ if __name__ == '__main__':
                 'val_history': val_history,
             }, f'{dir_logs}models/latest-{name_config}.pt')
    
+            # per-epoch metrics for the dashboard (export_dashboard.py)
+            with open(f'{dir_logs}loss/metrics-{name_config}.json', 'w') as fm:
+                json.dump({'name': name_config, 'grad_clip': options['grad_clip'],
+                           'epochs': list(range(1, len(train_history['loss_relative']) + 1)),
+                           'train': train_history, 'val': val_history}, fm)
+
             if early_stopper.early_stop(val_losses_relative.avg):
                 should_stop.fill_(1)
 

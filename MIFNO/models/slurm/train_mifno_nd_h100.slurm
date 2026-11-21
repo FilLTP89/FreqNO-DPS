@@ -47,7 +47,7 @@ LIST_M3="$(printf '16 %.0s' $(seq 12))16 32 32 32"
 
 if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
-    EXTRA="@Ntrain 512 @Nval 128 @epochs 4 @additional_name -smoke"; WALL=0.4
+    EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke"; WALL=0.4
 else
     EXTRA="@Ntrain 27000 @Nval 2000 @epochs 200"; WALL=19.5
 fi
