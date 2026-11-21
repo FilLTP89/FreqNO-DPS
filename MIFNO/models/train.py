@@ -60,6 +60,7 @@ parser.add_argument('@n_time_freqs', type=int, default=16, help="MIFNO_ND: numbe
 parser.add_argument('@n_coord_freqs', type=int, default=0, help="MIFNO_ND: number of sin/cos coordinate features per axis at P (up to 1 cycle per wavelength)")
 parser.add_argument('@no_film', action='store_true', help="MIFNO_ND: disable FiLM conditioning of the Q heads")
 parser.add_argument('@scale_stats', type=str, default='', help="MIFNO_ND: npz with c_ref (compute_scale_stats.py)")
+parser.add_argument('@grad_clip', type=float, default=1.0, help="Max gradient norm (0 = no clipping)")
 parser.add_argument('@num_workers', type=int, default=8, help="Dataloader workers per GPU")
 parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
 options = parser.parse_args().__dict__
@@ -422,6 +423,7 @@ if __name__ == '__main__':
             print(f"[epoch {ep+1}] lr = {lr:.3e}")
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
+        n_skipped, max_gnorm = 0, 0.0
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
         else:
@@ -445,9 +447,18 @@ if __name__ == '__main__':
             optimizer.zero_grad()
 
             loss_rel.backward()
+            # gradients are all-reduced by DDP, so every rank sees the same norm and skips the same steps
 
-            optimizer.step()
+            gnorm = torch.nn.utils.clip_grad_norm_(trainable_params,
+                                                   options['grad_clip'] if options['grad_clip'] > 0 else float('inf'))
+            if torch.isfinite(gnorm):
+                optimizer.step()
+            else:
+                n_skipped += 1
+            max_gnorm = max(max_gnorm, float(gnorm) if torch.isfinite(gnorm) else float('inf'))
         
+        if rank == 0:
+            print(f'[epoch {ep+1}] max grad norm before clipping = {max_gnorm:.3e}, skipped steps = {n_skipped}', flush=True)
         train_history['loss_relative'].append(train_losses_relative.avg)
         train_history['loss_absolute'].append(train_losses_absolute.avg)
 

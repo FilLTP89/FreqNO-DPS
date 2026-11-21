@@ -20,7 +20,7 @@ mkdir -p "$DST"
 for split in train val test; do
     d=HEMEWS3D_S32_Z32_T320_fmax5_rot0_${split}
     n_src=$(ls "$SRC/$d" | wc -l)
-    n_dst=$(ls "$DST/$d" 2>/dev/null | wc -l || echo 0)
+    n_dst=$( (ls "$DST/$d" 2>/dev/null || true) | wc -l)
     if [ "$n_src" -eq "$n_dst" ]; then
         echo "$d: already staged ($n_dst files)"
         continue
