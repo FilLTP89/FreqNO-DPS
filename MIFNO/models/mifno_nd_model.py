@@ -19,6 +19,7 @@ Differences with MIFNO_3D (same trunk, same source branch):
     windows of different physical duration. time_features=False removes the explicit time index
     at Q (ablation). time_norm='window' indexes time by the fraction of the window, t / duration,
     instead of absolute time in periods (ablation of the time normalisation).
+  * hfs_patch=p > 0: high-frequency scaling (HFS) after every Fourier layer, patches p x p x p.
   * amp_head=True: learned per-receiver gain (GainHead), the output is Q(y, t) * exp(g(x, y)); a spatial FiLM
     on the output amplitude, to be trained with a phase-free amplitude term (losses_nd.env_loss).
 """
@@ -51,6 +52,26 @@ class FiLMHead(nn.Module):
         return self.fc2(F.gelu(h))
 
 
+class HFS(nn.Module):
+    ''' High-frequency scaling (Khodakarami et al., Neural Networks 2026, arXiv:2503.13695), for 3D feature maps.
+    The map is cut into non-overlapping patches; DC = mean patch (over all patches), HFC = patch - DC;
+    output = lambda_DC * DC + lambda_HFC * HFC, one pair of learnable scalars per channel, initialised at 1
+    (identity, so a checkpoint without HFS starts unchanged). '''
+    def __init__(self, channels, patch=(4, 4, 4)):
+        super().__init__()
+        self.patch = tuple(int(q) for q in patch)
+        self.l_dc = nn.Parameter(torch.ones(channels))
+        self.l_hf = nn.Parameter(torch.ones(channels))
+
+    def forward(self, x):
+        B, C, X, Y, Z = x.shape
+        px, py, pz = self.patch
+        xr = x.reshape(B, C, X // px, px, Y // py, py, Z // pz, pz)
+        dc = xr.mean(dim=(2, 4, 6), keepdim=True)
+        shp = (1, C, 1, 1, 1, 1, 1, 1)
+        return (self.l_dc.view(shp) * dc + self.l_hf.view(shp) * (xr - dc)).reshape(B, C, X, Y, Z)
+
+
 class GainHead(nn.Module):
     ''' learned per-receiver, per-component log-gain g(x, y): output = Q(y, t) * exp(g). Input: time-pooled trunk
     features (mean and RMS over t) of each receiver, FiLM-modulated by (conditioning, source). Last layer
@@ -77,8 +98,9 @@ class MIFNO_ND_3D(nn.Module):
                  width, output_dim=1, source_dim=9, cond_dim=COND_DIM,
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
-                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False):
+                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0):
         super().__init__()
+        self.hfs_patch = int(hfs_patch)
         self.amp_head = amp_head
         assert time_norm in ('ref', 'window')
         self.time_norm = time_norm
@@ -115,6 +137,10 @@ class MIFNO_ND_3D(nn.Module):
                 forecast_ff=None, backcast_ff=None, fourier_weight=None, factor=4,
                 ff_weight_norm=True, n_ff_layers=2, layer_norm=False, use_fork=False, dropout=0.0))
             self.modif_layers.append(ModifyDimensions3d(self.list_D1[i], self.list_D2[i], self.list_D3[i], w, w))
+        if self.hfs_patch > 0:     # one HFS after every Fourier layer (patch along x, y and the third axis)
+            P_ = self.hfs_patch
+            self.hfs = nn.ModuleList([HFS(width if i < branching_index else 3 * width, (P_, P_, P_))
+                                      for i in range(n_layers)])
 
         # Source branch (as MIFNO_3D) fed with [unit mechanism, conditioning]
         bi = branching_index - 1
@@ -202,6 +228,8 @@ class MIFNO_ND_3D(nn.Module):
         for i in range(self.branching_index):
             b, _ = self.spectral_layers[i](x)
             x = self.modif_layers[i](x) + b
+            if self.hfs_patch > 0:
+                x = self.hfs[i](x)
 
         T_out = int(self.list_D3[-1]) if T_out is None else int(T_out)
         if self.cond_duration:   # window length in periods of fmax, relative to HEMEWS (6.4 s at 5 Hz)
@@ -214,6 +242,8 @@ class MIFNO_ND_3D(nn.Module):
         for i in range(self.branching_index, self.n_layers):
             b, _ = self.spectral_layers[i](y)
             y = self.modif_layers[i](y) + b
+            if self.hfs_patch > 0:
+                y = self.hfs[i](y)
         if self.padding != 0:
             y = y[..., :-self.padding, :-self.padding, :]
 

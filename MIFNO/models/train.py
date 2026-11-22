@@ -94,6 +94,10 @@ parser.add_argument('@w_stft', type=float, default=0., help="MIFNO_ND: weight of
 parser.add_argument('@w_env', type=float, default=0., help="MIFNO_ND: weight of the log-envelope loss (phase-free amplitude, losses_nd.env_loss)")
 parser.add_argument('@env_win', type=int, default=16, help="MIFNO_ND: envelope window (samples)")
 parser.add_argument('@w_global', type=float, default=1., help="MIFNO_ND: weight of the global relative L1")
+parser.add_argument('@w_bsp', type=float, default=0., help="MIFNO_ND: weight of the log binned spectral power loss (losses_nd.bsp_loss)")
+parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
+parser.add_argument('@optimizer', type=str, default='adam', choices=['adam', 'soap'], help="Adam, or SOAP (third_party/soap.py)")
+parser.add_argument('@soap_precond_freq', type=int, default=10, help="SOAP: preconditioner update frequency")
 parser.add_argument('@amp_head', action='store_true', help="MIFNO_ND: learned per-receiver gain exp(g(x,y)) on the output")
 parser.add_argument('@aux_ramp_epochs', type=int, default=0, help="MIFNO_ND: ramp the w_trace/w_dt/w_stft weights linearly from 0 over this many epochs (training only)")
 parser.add_argument('@trace_floor', type=float, default=0.1, help="MIFNO_ND: per-trace scale floor, fraction of the sample mean |u|")
@@ -162,7 +166,7 @@ if __name__ == '__main__':
     is_nd = model_type == 'MIFNO_ND'
     # objective of losses_nd.py (extra loss terms, val selection on it): MIFNO_ND, or the original MIFNO when an
     # extra term is requested (same training recipe for both models)
-    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env'))
+    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env', 'w_bsp'))
     c_ref = 1.0
     if is_nd:
         if options['scale_stats'] == '':
@@ -273,7 +277,7 @@ if __name__ == '__main__':
                             n_time_freqs=options['n_time_freqs'], n_coord_freqs=options['n_coord_freqs'],
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
                             time_features=not options['no_time_features'], time_norm=options['time_norm'],
-                            amp_head=options['amp_head'])
+                            amp_head=options['amp_head'], hfs_patch=options['hfs_patch'])
 
     if model_type == 'FFNO':
         list_dv = np.array(options['list_dv']).astype(int)
@@ -323,6 +327,7 @@ if __name__ == '__main__':
                                            'time features':(not options['no_time_features']) if is_nd else None,
                                            'time norm':options['time_norm'] if is_nd else None,
                                            'amp head':options['amp_head'] if is_nd else None,
+                                           'hfs patch':options['hfs_patch'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
@@ -334,7 +339,7 @@ if __name__ == '__main__':
                                            'epochs':epochs,
                                            'learning rate':learning_rate,
                                            'loss weights (L1, L2)':loss_weights,
-                                           **{k: options[k] for k in ('w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
+                                           **{k: options[k] for k in ('optimizer', 'soap_precond_freq', 'w_bsp', 'w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
                                                                       'scheduler', 'warmup_epochs', 'lr_min_factor',
                                                                       'ema_decay', 'grad_clip')}
                            },
@@ -409,11 +414,11 @@ if __name__ == '__main__':
         else:
             # plain state_dict (fine-tuning): layers added since (gain head) keep their initialisation
             missing, unexpected = model.load_state_dict(ckpt, strict=False)
-            new = [k for k in missing if k.replace('module.', '').startswith('gain.')]
+            new = [k for k in missing if k.replace('module.', '').startswith(('gain.', 'hfs.'))]
             if unexpected or len(new) != len(missing):
                 raise RuntimeError(f'incompatible init: missing {missing}, unexpected {unexpected}')
             if verbose:
-                print(f"model loaded! ({len(new)} new gain-head tensors initialised)")
+                print(f"model loaded! ({len(new)} new gain-head / HFS tensors initialised)")
 
     # ---- Train all params (you requested unfreeze everything) ----
     for name, p in model.named_parameters():
@@ -448,7 +453,15 @@ if __name__ == '__main__':
     ### OPTIMIZER
     global_bs = batch_size * world_size
     reference_bs = 128
-    optimizer = optim.Adam(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999))
+    if options['optimizer'] == 'soap':   # same learning rate as Adam; Adam-like betas; no extra weight decay
+        try:
+            from third_party.soap import SOAP
+        except ImportError:
+            from MIFNO.models.third_party.soap import SOAP
+        optimizer = SOAP(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999),
+                         weight_decay=0., precondition_frequency=options['soap_precond_freq'])
+    else:
+        optimizer = optim.Adam(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999))
 
     if options['scheduler'] == 'cosine':
         wu, fmin = max(options['warmup_epochs'], 1), options['lr_min_factor']
@@ -496,12 +509,14 @@ if __name__ == '__main__':
             u = tuple(ui[:, :, :, ::k, :] for ui in u)
             out = net(a, s, cond, L_over_lam, dt_hat * k, T_out=u[0].shape[3])
             run_batch.scales = batch[9].to(device) if len(batch) > 9 else None
+            run_batch.dt_hat = float(batch[8][0]) * k
         else:
             U = None
             out = net(a, s)
         return out, u, get_batch_size(a), U
 
     run_batch.scales = None
+    run_batch.dt_hat = 0.1     # HEMEWS: dt * fmax (original MIFNO)
     time_stop = False
     last_epoch_saved = start_epoch
     epoch_times = []
@@ -517,7 +532,7 @@ if __name__ == '__main__':
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
         train_losses_objective = RunningAverage()
-        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env')}
+        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env', 'bsp')}
         n_skipped, max_gnorm, gnorms = 0, 0.0, []
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
@@ -540,7 +555,8 @@ if __name__ == '__main__':
                 loss_train, terms = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), ramp * options['w_trace'],
                                               ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'],
                                               scales=run_batch.scales, w_env=ramp * options['w_env'],
-                                              env_win=options['env_win'], w_global=options['w_global'])
+                                              env_win=options['env_win'], w_global=options['w_global'],
+                                              w_bsp=ramp * options['w_bsp'], dt_hat=run_batch.dt_hat)
                 loss_rel = terms['global']
                 train_losses_objective.update(loss_train.item(), nb)
                 for kt, vt in terms.items():
@@ -583,6 +599,11 @@ if __name__ == '__main__':
             for kt, vt in train_terms.items():
                 train_history.setdefault(f'term_{kt}', []).append(vt.avg)
 
+        if options['optimizer'] == 'soap':   # DDP syncs gradients only: keep the ranks bit-identical despite eigh/QR
+            with torch.no_grad():
+                for p_ in model.parameters():
+                    dist.broadcast(p_.data, src=0)
+
         # validation
         should_stop = torch.zeros(1, device=device)
         val_metric = torch.zeros(1, device=device)
@@ -603,7 +624,8 @@ if __name__ == '__main__':
                         lo, _t = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), options['w_trace'],
                                            options['w_dt'], options['w_stft'], options['trace_floor'],
                                            scales=run_batch.scales, w_env=options['w_env'],
-                                           env_win=options['env_win'], w_global=options['w_global'])
+                                           env_win=options['env_win'], w_global=options['w_global'],
+                                           w_bsp=options['w_bsp'], dt_hat=run_batch.dt_hat)
                         val_losses_objective.update(lo.item(), nb)
                         val_bands.update((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds))
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)

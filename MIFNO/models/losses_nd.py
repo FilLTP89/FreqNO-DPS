@@ -13,6 +13,10 @@ All tensors are (B, X, Y, T, 1), in dimensionless units u/U.
                                        env_floor * RMS of the true trace: phase-free and the same weight for
                                        every receiver whatever its amplitude. A pointwise loss rewards damping
                                        what cannot be timed exactly (far receivers, coda); this term does not.
+      + w_bsp   * log binned spectral power (BSP; Chakraborty et al. 2025, arXiv:2502.00472, log variant of
+                                       Khodakarami et al. 2026, arXiv:2602.19265): RMS over (frequency x horizontal
+                                       wavenumber) bins of log E_pred - log E_true, E = energy of the 3D FFT
+                                       (receivers x, y and time) averaged in each bin. Phase-free, scale-free.
 """
 import torch.nn.functional as F
 import torch
@@ -70,12 +74,56 @@ def env_loss(p, t, win=16, floor=0.03):
     return (torch.log(ep + fl) - torch.log(et + fl)).abs().mean()
 
 
+F_EDGES = tuple(0.1 * i for i in range(13))          # temporal frequency in units of fmax: 0 ... 1.2 fmax
+K_EDGES = (0., 1., 2., 3., 4., 6., 8., 11., 16., 23.)   # horizontal wavenumber, in cycles per receiver line
+
+
+def _bsp_bins(X, Y, T, dt_hat, device):
+    ''' bin index (or -1) of every coefficient of rfftn over (x, y, t), and the number of bins '''
+    key = (X, Y, T, round(float(dt_hat), 8), str(device))
+    if key not in _bsp_bins.cache:
+        kx = torch.fft.fftfreq(X, device=device) * X
+        ky = torch.fft.fftfreq(Y, device=device) * Y
+        f = torch.fft.rfftfreq(T, d=float(dt_hat), device=device)          # cycles per period of fmax
+        kh = torch.sqrt(kx[:, None] ** 2 + ky[None, :] ** 2)
+        ik = torch.bucketize(kh, torch.tensor(K_EDGES, device=device), right=True) - 1
+        jf = torch.bucketize(f, torch.tensor(F_EDGES, device=device), right=True) - 1
+        nk, nf = len(K_EDGES) - 1, len(F_EDGES) - 1
+        ok = (ik[:, :, None] >= 0) & (ik[:, :, None] < nk) & (jf[None, None, :] >= 0) & (jf[None, None, :] < nf)
+        idx = torch.where(ok, ik[:, :, None] * nf + jf[None, None, :], torch.full_like(ok, -1, dtype=torch.long))
+        idx = idx.reshape(-1)
+        cnt = torch.bincount(idx[idx >= 0], minlength=nk * nf).clamp_min(1)
+        _bsp_bins.cache[key] = (idx, cnt, nk * nf)
+    return _bsp_bins.cache[key]
+
+
+_bsp_bins.cache = {}
+
+
+def binned_spectrum(u, dt_hat):
+    ''' u: (B, X, Y, T, 1) -> (B, n_bins) mean energy |rfftn(u)|^2 in each (wavenumber, frequency) bin '''
+    B, X, Y, T, _ = u.shape
+    E = torch.fft.rfftn(u[..., 0].float(), dim=(1, 2, 3)).abs().pow(2).reshape(B, -1)
+    idx, cnt, n = _bsp_bins(X, Y, T, dt_hat, u.device)
+    m = idx >= 0
+    out = torch.zeros(B, n, device=u.device, dtype=E.dtype).index_add_(1, idx[m], E[:, m])
+    return out / cnt
+
+
+def bsp_loss(p, t, dt_hat=0.1, floor=1e-4):
+    ''' RMS over bins of log(E_p + eps) - log(E_t + eps), eps = floor * mean bin energy of the target (per sample);
+    mean over the batch '''
+    Ep, Et = binned_spectrum(p, dt_hat), binned_spectrum(t, dt_hat)
+    eps = floor * Et.mean(dim=1, keepdim=True) + 1e-30
+    return (torch.log(Ep + eps) - torch.log(Et + eps)).pow(2).mean(dim=1).sqrt().mean()
+
+
 def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scales=None, w_env=0., env_win=16,
-              w_global=1.):
+              w_global=1., w_bsp=0., dt_hat=0.1):
     ''' pred, targ: tuples (E, N, Z). scales: optional (B, 3) per-sample, per-component amplitude used instead
     of the mean |targ| of the window (time-cropped training: a window that ends before the main arrivals
     must not get an enormous weight). Returns (total, dict of the four terms summed over components) '''
-    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0.}
+    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0., 'bsp': 0.}
     for c, (p, t) in enumerate(zip(pred, targ)):
         sc = None if scales is None else scales[:, c]
         terms['global'] = terms['global'] + rel_global(p, t, sc)
@@ -87,8 +135,10 @@ def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scale
             terms['stft'] = terms['stft'] + stft_loss(p, t)
         if w_env > 0:
             terms['env'] = terms['env'] + env_loss(p, t, env_win)
+        if w_bsp > 0:
+            terms['bsp'] = terms['bsp'] + bsp_loss(p, t, dt_hat)
     total = (w_global * terms['global'] + w_trace * terms['trace'] + w_dt * terms['dt'] + w_stft * terms['stft']
-             + w_env * terms['env'])
+             + w_env * terms['env'] + w_bsp * terms['bsp'])
     return total, terms
 
 
