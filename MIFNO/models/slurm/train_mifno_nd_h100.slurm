@@ -31,7 +31,8 @@ MT=${MT:-32}                 # time modes of the last 2 layers (32 -> 5 Hz over 
 EPOCHS=${EPOCHS:-200}
 INIT=${INIT:-}               # optional state_dict to start from (fine-tuning); ignored when resuming
 EXTRA_ARGS=${EXTRA_ARGS:-}   # further train.py options (losses, augmentation, scheduler, EMA)
-export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS
+MODEL=${MODEL:-MIFNO_ND}     # MIFNO_ND, or MIFNO (original, for the comparison of step 2)
+export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL
 
 module purge
 module load arch/h100
@@ -61,14 +62,19 @@ if [ "$SMOKE" = "1" ]; then
 else
     EXTRA="@Ntrain 27000 @Nval 2000 @epochs $EPOCHS${TAG:+ @additional_name $TAG}"; WALL=19.5
 fi
-NAME="MIFNO_ND3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource-nd-tf16-cf0-film$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
+if [ "$MODEL" = "MIFNO" ]; then   # original model: HEMEWS-normalised inputs, distance/Vs trace normalisation
+    SUFFIX="-normedtraces"; MODEL_ARGS="@normalize_traces"
+else
+    SUFFIX="-nd-tf16-cf0-film"; MODEL_ARGS=""
+fi
+NAME="${MODEL}3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource${SUFFIX}$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
 LATEST=$LOGS/models/latest-$NAME.pt
 RESTART=""
 if [ -f "$LATEST" ]; then RESTART="@restart_model $LATEST"; echo "Resuming from $LATEST"
 elif [ -n "$INIT" ]; then RESTART="@restart_model $INIT"; echo "Initialising from $INIT"; fi
 
 srun torchrun --standalone --nproc_per_node=4 train.py \
-    @model_type MIFNO_ND @nlayers $NLAYERS @branching_index 4 @dv $DV \
+    @model_type $MODEL $MODEL_ARGS @nlayers $NLAYERS @branching_index 4 @dv $DV \
     @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
     @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
     @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \

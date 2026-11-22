@@ -12,12 +12,31 @@ def load_nd(ckpt, arch, device='cpu'):
                         int(ar['dv']), output_dim=1, source_dim=int(ar['source dim']),
                         branching_index=int(ar['branching index']), n_layers=int(ar['nlayers']),
                         n_time_freqs=int(ar['n time freqs']), n_coord_freqs=int(ar['n coord freqs']),
-                        use_film=bool(ar['film']))
+                        use_film=bool(ar['film']), cond_duration=bool(ar.get('cond duration') or False),
+                        time_features=ar.get('time features') is not False)
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']
     model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
     return model.to(device).eval(), sc['c_ref']
+
+
+def load_vanilla(ckpt, arch, device='cpu'):
+    ''' original MIFNO_3D (HEMEWS-normalised inputs; output = u * norm_constant_distance_Vs) '''
+    from mifno_model import MIFNO_3D
+    A = json.load(open(arch))
+    ar = A['architecture']
+    iv = lambda k: [int(v) for v in ar[k]]
+    model = MIFNO_3D(iv('list D1'), iv('list D2'), iv('list D3'), iv('list M1'), iv('list M2'), iv('list M3'),
+                     int(ar['dv']), input_dim=int(ar['input dim']), output_dim=1, source_dim=int(ar['source dim']),
+                     n_layers=int(ar['nlayers']), branching_index=int(ar['branching index']), padding=int(ar['padding']))
+    state = torch.load(ckpt, map_location='cpu')
+    if isinstance(state, dict) and 'model' in state:
+        state = state['model']
+    if isinstance(state, dict) and 'state_dict' in state:
+        state = state['state_dict']
+    model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
+    return model.to(device).eval(), A['data']
 
 
 def run(model, batch, device):

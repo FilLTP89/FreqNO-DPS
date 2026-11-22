@@ -17,6 +17,27 @@ from mifno_model import MIFNO_3D
 from mifno_nd_model import MIFNO_ND_3D
 from dataloaders import GeologyTracesSourceDataset, GeologyTracesSourceDatasetND
 from scaling import to_physical, COND_DIM, N_LAMBDA_REF, T_HAT_REF
+from torch.utils.data import default_collate
+
+
+class TimeCrop:
+    ''' collate: one window length and one decimation factor per batch (same output length within a batch).
+    Traces are cut to [0, T_w) and decimated by k; dt_hat is multiplied by k. Exact: HEMEWS traces are
+    band-limited to ~6 Hz, well below the Nyquist frequency of dt = 0.04 s (12.5 Hz). '''
+    def __init__(self, lengths, decims):
+        self.lengths, self.decims = list(lengths), list(decims)
+
+    def __call__(self, batch):
+        b = list(default_collate(batch))
+        T_w = self.lengths[int(torch.randint(len(self.lengths), (1,)))] if self.lengths else b[1].shape[3]
+        k = self.decims[int(torch.randint(len(self.decims), (1,)))]
+        for i in (1, 2, 3):
+            b[i] = b[i][:, :, :, :T_w:k, :].contiguous()
+        if k != 1:
+            b[8] = b[8] * k
+            b[6] = b[6].clone()
+            b[6][:, 3] += math.log(k)   # cond[3] = log(dt_hat / 0.1), see scaling.compute_scales
+        return b
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 from utils_metrics import lowpass_torch_butter
@@ -74,6 +95,12 @@ parser.add_argument('@scheduler', type=str, default='plateau', help="plateau (Re
 parser.add_argument('@warmup_epochs', type=int, default=3, help="cosine: linear warmup epochs")
 parser.add_argument('@lr_min_factor', type=float, default=0.01, help="cosine: final lr / peak lr")
 parser.add_argument('@ema_decay', type=float, default=0., help="EMA of the weights (per step) used for validation and the saved best model; 0 = off")
+parser.add_argument('@time_crop_lengths', type=int, nargs='*', default=[], help="MIFNO_ND: training windows drawn per batch among these lengths (samples at the stored dt); empty = full window")
+parser.add_argument('@time_decim', type=int, nargs='*', default=[1], help="MIFNO_ND: time decimation factors drawn per batch (dt_hat is multiplied accordingly)")
+parser.add_argument('@val_T_w', type=int, default=0, help="MIFNO_ND: validation window length (0 = full)")
+parser.add_argument('@val_decim', type=int, default=1, help="MIFNO_ND: validation decimation factor")
+parser.add_argument('@cond_duration', action='store_true', help="MIFNO_ND: append the window length (in periods) to the conditioning")
+parser.add_argument('@no_time_features', action='store_true', help="MIFNO_ND: no explicit time index at the Q heads (ablation)")
 parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
 options = parser.parse_args().__dict__
 t_start = timeit.default_timer()
@@ -153,18 +180,23 @@ if __name__ == '__main__':
                                                                     num_replicas=world_size,
                                                                     rank=rank)
 
+    time_varying = is_nd and (len(options['time_crop_lengths']) > 0 or options['time_decim'] != [1])
     train_loader = torch.utils.data.DataLoader(train_data,
                                                batch_size=batch_size,
                                                pin_memory=True,
                                                num_workers=options['num_workers'],
                                                persistent_workers=True,
-                                               sampler=train_sampler
+                                               sampler=train_sampler,
+                                               collate_fn=TimeCrop(options['time_crop_lengths'], options['time_decim']) if time_varying else None
     )
     
+    val_crop = is_nd and (options['val_T_w'] > 0 or options['val_decim'] != 1)
     val_loader = torch.utils.data.DataLoader(val_data,
                                              batch_size=batch_size,
                                              shuffle=True,
-                                             num_workers=options['num_workers'])
+                                             num_workers=options['num_workers'],
+                                             collate_fn=TimeCrop([options['val_T_w']] if options['val_T_w'] > 0 else [],
+                                                                 [options['val_decim']]) if val_crop else None)
 
     if verbose:
         print(f'using {len(train_data)} training data and {len(val_data)} validation data')
@@ -228,7 +260,8 @@ if __name__ == '__main__':
                             output_dim=output_dim, source_dim=source_dim, cond_dim=COND_DIM,
                             branching_index=branching_index, n_layers=nlayers, padding=padding,
                             n_time_freqs=options['n_time_freqs'], n_coord_freqs=options['n_coord_freqs'],
-                            use_film=not options['no_film'])
+                            use_film=not options['no_film'], cond_duration=options['cond_duration'],
+                            time_features=not options['no_time_features'])
 
     if model_type == 'FFNO':
         list_dv = np.array(options['list_dv']).astype(int)
@@ -274,6 +307,10 @@ if __name__ == '__main__':
                                            'n time freqs':options['n_time_freqs'] if is_nd else None,
                                            'n coord freqs':options['n_coord_freqs'] if is_nd else None,
                                            'film':(not options['no_film']) if is_nd else None,
+                                           'cond duration':options['cond_duration'] if is_nd else None,
+                                           'time features':(not options['no_time_features']) if is_nd else None,
+                                           'time crop lengths':options['time_crop_lengths'] if is_nd else None,
+                                           'time decim':options['time_decim'] if is_nd else None,
                             },
                            'scaling':{'c_ref':c_ref, 'n_lambda_ref':N_LAMBDA_REF, 't_hat_ref':T_HAT_REF,
                                       'U':'c_ref M0 fmax / (rho Vs_src^1.5 V0^1.5 R)', 'a_in':'log(Vs/V0)'} if is_nd else None,
@@ -438,12 +475,11 @@ if __name__ == '__main__':
             L_over_lam = batch[7].to(device)
             dt_hat = batch[8].to(device)
             k = options['downsample_k']
-            out = net(a, s, cond, L_over_lam, dt_hat * k)
+            u = tuple(ui[:, :, :, ::k, :] for ui in u)
+            out = net(a, s, cond, L_over_lam, dt_hat * k, T_out=u[0].shape[3])
         else:
             U = None
             out = net(a, s)
-        k = options['downsample_k']
-        u = tuple(ui[:, :, :, ::k, :] for ui in u)
         return out, u, get_batch_size(a), U
 
     time_stop = False
@@ -535,7 +571,7 @@ if __name__ == '__main__':
                 val_losses_absolute = RunningAverage()
                 val_losses_physical = RunningAverage()
                 val_losses_objective = RunningAverage()
-                val_bands = BandStats(dt=0.02 * options['downsample_k'])
+                val_bands = BandStats(dt=0.02 * options['downsample_k'] * options['val_decim'])
 
                 for _ in val_loader:
                     # validation on rank 0 only: bypass the DDP wrapper so no collective is issued

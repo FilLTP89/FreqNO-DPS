@@ -12,6 +12,12 @@ Differences with MIFNO_3D (same trunk, same source branch):
   * Q heads are FiLM-conditioned two-layer perceptrons (with a nonlinearity) whose
     modulation is computed from the conditioning vector and the source.
   * The output is dimensionless; multiply by U (scaling.to_physical) to get m/s.
+  * Variable time sampling (step 2 of the evaluation plan): the trunk always produces its native
+    number of samples (list_D3[-1]) over the output window, which is Fourier-resampled to T_out
+    before the Q heads. With cond_duration=True the window length in periods,
+    log(T_out * dt_hat / t_hat_ref), is appended to the conditioning, so the trunk can adapt to
+    windows of different physical duration. time_features=False removes the explicit time index
+    at Q (ablation).
 """
 import math
 import numpy as np
@@ -47,8 +53,11 @@ class MIFNO_ND_3D(nn.Module):
                  width, output_dim=1, source_dim=9, cond_dim=COND_DIM,
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
-                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF):
+                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True):
         super().__init__()
+        self.cond_duration = cond_duration
+        self.use_time_features = time_features
+        cond_dim = cond_dim + int(cond_duration)
         self.width = width
         self.output_dim = output_dim
         self.source_dim = source_dim
@@ -93,7 +102,7 @@ class MIFNO_ND_3D(nn.Module):
         self.modif_dim_source = ModifyDimensions3d(self.D1s, self.D2s, self.D3s, width, width)
 
         # Q heads with time index and FiLM
-        q_in = 3 * width + 1 + 2 * n_time_freqs
+        q_in = 3 * width + ((1 + 2 * n_time_freqs) if time_features else 0)
         self.QE = FiLMHead(q_in, hidden_q, output_dim)
         self.QN = FiLMHead(q_in, hidden_q, output_dim)
         self.QZ = FiLMHead(q_in, hidden_q, output_dim)
@@ -134,7 +143,19 @@ class MIFNO_ND_3D(nn.Module):
         return torch.stack(feats, dim=-1)
 
     # ---------------------------------------------------------------- forward
-    def forward(self, x, s, cond, L_over_lam, dt_hat):
+    @staticmethod
+    def resample_time(y, T_out):
+        ''' Fourier resampling of the last axis to T_out samples over the same window (amplitude-preserving) '''
+        T = y.shape[-1]
+        if T_out == T:
+            return y
+        ft = torch.fft.rfft(y, dim=-1, norm='forward')
+        n = min(T, T_out) // 2 + 1
+        out = ft.new_zeros(ft.shape[:-1] + (T_out // 2 + 1,))
+        out[..., :n] = ft[..., :n]
+        return torch.fft.irfft(out, n=T_out, dim=-1, norm='forward')
+
+    def forward(self, x, s, cond, L_over_lam, dt_hat, T_out=None):
         ''' x: (B, X, Y, Z, 1) log(Vs/V0); s: (B, 1, source_dim); cond: (B, cond_dim);
         L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods '''
         B = x.shape[0]
@@ -148,6 +169,9 @@ class MIFNO_ND_3D(nn.Module):
             b, _ = self.spectral_layers[i](x)
             x = self.modif_layers[i](x) + b
 
+        T_out = int(self.list_D3[-1]) if T_out is None else int(T_out)
+        if self.cond_duration:   # window length in periods of fmax, relative to HEMEWS (6.4 s at 5 Hz)
+            cond = torch.cat((cond, torch.log(T_out * dt_hat / self.t_hat_ref)[:, None]), dim=-1)
         sc = torch.cat((s, cond), dim=-1)
         s1 = self.MLP1(sc).reshape(B, 1, self.T1, self.T2)
         s3 = self.modif_dim_source(self.Conv3(self.Conv2(s1).unsqueeze(1)))
@@ -159,11 +183,13 @@ class MIFNO_ND_3D(nn.Module):
         if self.padding != 0:
             y = y[..., :-self.padding, :-self.padding, :]
 
+        y = self.resample_time(y, T_out)
         yf = y.permute(0, 2, 3, 4, 1)                                    # (B, X, Y, T, 3w)
         X, Y, T = yf.shape[1:4]
-        tf = self.time_features(T, dt_hat, yf.device)                    # (B, T, F)
-        tf = tf[:, None, None, :, :].expand(B, X, Y, T, tf.shape[-1])
-        yf = torch.cat((yf, tf), dim=-1)
+        if self.use_time_features:
+            tf = self.time_features(T, dt_hat, yf.device)                # (B, T, F)
+            tf = tf[:, None, None, :, :].expand(B, X, Y, T, tf.shape[-1])
+            yf = torch.cat((yf, tf), dim=-1)
 
         if self.use_film:
             gb = self.film(sc).reshape(B, 3, 2, self.hidden_q)
