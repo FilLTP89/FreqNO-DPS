@@ -5,8 +5,10 @@ from torch.utils.data import Dataset
 import h5py
 try:
     from scaling import read_meta, compute_scales
+    from augment import d4_transform
 except ImportError:
     from MIFNO.models.scaling import read_meta, compute_scales
+    from MIFNO.models.augment import d4_transform
 
 
 class Normalization:
@@ -227,7 +229,13 @@ class GeologyTracesSourceDatasetND(Dataset):
 
     Returns (a_in, uE_hat, uN_hat, uZ_hat, s_vec, U, cond, L_over_lam, dt_hat)
     '''
-    def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, N=None, c_ref=1.0):
+    def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, N=None, c_ref=1.0,
+                 augment=False, fixed_d4=None, d4_conv=None):
+        ''' augment: random symmetry of the square (D4, exact, see augment.py) at each access
+        fixed_d4: (flipE, flipN, swap) applied to every sample (tests); d4_conv: dict(geo_order, moment_E) '''
+        self.augment = augment
+        self.fixed_d4 = fixed_d4
+        self.d4_conv = d4_conv or {}
         self.T_out = T_out
         self.S_in = S_in
         self.S_in_z = S_in_z
@@ -254,6 +262,14 @@ class GeologyTracesSourceDatasetND(Dataset):
             s_raw = f['s'][:].astype(np.float64) if 's' in f.keys() else np.array([4800., 4800., -8400.])
             moment = f['moment'][:].astype(np.float64)
             u = [f[k][:self.S_out, :self.S_out, :self.T_out].astype(np.float32) for k in ('uE', 'uN', 'uZ')]
+
+        g = self.fixed_d4
+        if g is None and self.augment:
+            g = tuple(bool(b) for b in torch.randint(0, 2, (3,)))   # torch RNG: seeded per worker and epoch
+        if g is not None and any(g):
+            a, s_raw, moment, u0, u1, u2 = d4_transform(a, s_raw, moment, *u, *g, L=(meta['Lx'], meta['Ly']),
+                                                        **self.d4_conv)
+            u = [u0, u1, u2]
 
         sc = compute_scales(a, s_raw, moment, meta, c_ref=self.c_ref)
         a_in = np.log(a / sc['V0'])[..., None].astype(np.float32)

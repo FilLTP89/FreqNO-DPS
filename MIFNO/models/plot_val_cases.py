@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from dataloaders import GeologyTracesSourceDatasetND
-from mifno_nd_model import MIFNO_ND_3D
+from nd_io import load_nd
 
 p = argparse.ArgumentParser()
 p.add_argument('ckpt'); p.add_argument('arch'); p.add_argument('dir_val')
@@ -20,19 +20,9 @@ p.add_argument('--idx', type=int, nargs='+', default=[0, 7, 42])
 p.add_argument('--out', default='val_cases.png')
 args = p.parse_args()
 
-A = json.load(open(args.arch))
-ar, sc = A['architecture'], A['scaling']
-iv = lambda k: [int(v) for v in ar[k]]
-model = MIFNO_ND_3D(iv('list D1'), iv('list D2'), iv('list D3'), iv('list M1'), iv('list M2'), iv('list M3'),
-                    int(ar['dv']), output_dim=1, source_dim=int(ar['source dim']), branching_index=int(ar['branching index']),
-                    n_layers=int(ar['nlayers']), n_time_freqs=int(ar['n time freqs']), n_coord_freqs=int(ar['n coord freqs']),
-                    use_film=bool(ar['film']))
-state = torch.load(args.ckpt, map_location='cpu')
-state = state.get('model', state)
-model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
-model.eval()
+model, c_ref = load_nd(args.ckpt, args.arch)
 
-ds = GeologyTracesSourceDatasetND([args.dir_val], c_ref=sc['c_ref'])
+ds = GeologyTracesSourceDatasetND([args.dir_val], c_ref=c_ref)
 dt = 0.02
 t = np.arange(320) * dt
 rec = [(16, 16, 'centre'), (8, 8, 'quart'), (2, 2, 'coin')]

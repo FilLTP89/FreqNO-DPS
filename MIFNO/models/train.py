@@ -20,6 +20,8 @@ from scaling import to_physical, COND_DIM, N_LAMBDA_REF, T_HAT_REF
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 from utils_metrics import lowpass_torch_butter
+from losses_nd import objective, BandStats
+import copy
 from tqdm import tqdm
 
 parser = argparse.ArgumentParser(prefix_chars='@')
@@ -62,6 +64,16 @@ parser.add_argument('@no_film', action='store_true', help="MIFNO_ND: disable FiL
 parser.add_argument('@scale_stats', type=str, default='', help="MIFNO_ND: npz with c_ref (compute_scale_stats.py)")
 parser.add_argument('@grad_clip', type=float, default=1.0, help="Max gradient norm (0 = no clipping)")
 parser.add_argument('@num_workers', type=int, default=8, help="Dataloader workers per GPU")
+parser.add_argument('@w_trace', type=float, default=0., help="MIFNO_ND: weight of the per-trace relative L1 (losses_nd.py)")
+parser.add_argument('@w_dt', type=float, default=0., help="MIFNO_ND: weight of the relative L1 on du/dt")
+parser.add_argument('@w_stft', type=float, default=0., help="MIFNO_ND: weight of the multi-resolution STFT loss")
+parser.add_argument('@aux_ramp_epochs', type=int, default=0, help="MIFNO_ND: ramp the w_trace/w_dt/w_stft weights linearly from 0 over this many epochs (training only)")
+parser.add_argument('@trace_floor', type=float, default=0.1, help="MIFNO_ND: per-trace scale floor, fraction of the sample mean |u|")
+parser.add_argument('@augment', action='store_true', help="MIFNO_ND: random D4 symmetry of the training samples (augment.py)")
+parser.add_argument('@scheduler', type=str, default='plateau', help="plateau (ReduceLROnPlateau) or cosine (warmup + cosine decay)")
+parser.add_argument('@warmup_epochs', type=int, default=3, help="cosine: linear warmup epochs")
+parser.add_argument('@lr_min_factor', type=float, default=0.01, help="cosine: final lr / peak lr")
+parser.add_argument('@ema_decay', type=float, default=0., help="EMA of the weights (per step) used for validation and the saved best model; 0 = off")
 parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
 options = parser.parse_args().__dict__
 t_start = timeit.default_timer()
@@ -121,7 +133,7 @@ if __name__ == '__main__':
 
     if is_nd:
         train_data = GeologyTracesSourceDatasetND(options['dir_data_train'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
-                                                  S_out=S_out, N=Ntrain, c_ref=c_ref)
+                                                  S_out=S_out, N=Ntrain, c_ref=c_ref, augment=options['augment'])
         val_data = GeologyTracesSourceDatasetND(options['dir_data_val'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
                                                 S_out=S_out, N=Nval, c_ref=c_ref)
     else:
@@ -270,7 +282,10 @@ if __name__ == '__main__':
                                            'patience':patience,
                                            'epochs':epochs,
                                            'learning rate':learning_rate,
-                                           'loss weights (L1, L2)':loss_weights
+                                           'loss weights (L1, L2)':loss_weights,
+                                           **{k: options[k] for k in ('w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
+                                                                      'scheduler', 'warmup_epochs', 'lr_min_factor',
+                                                                      'ema_decay', 'grad_clip')}
                            },
                            
                            'data':{'Ntrain':Ntrain,
@@ -380,9 +395,28 @@ if __name__ == '__main__':
     reference_bs = 128
     optimizer = optim.Adam(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999))
 
-    lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, 'min', factor=0.5, patience=15
-    )
+    if options['scheduler'] == 'cosine':
+        wu, fmin = max(options['warmup_epochs'], 1), options['lr_min_factor']
+        def lr_factor(e):
+            if e < wu:
+                return (e + 1) / wu
+            return fmin + (1 - fmin) * 0.5 * (1 + math.cos(math.pi * min(e - wu, epochs - wu) / max(epochs - wu, 1)))
+        lr_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_factor)
+    else:
+        lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer, 'min', factor=0.5, patience=15
+        )
+
+    # EMA of the weights, on rank 0 only (validation and saving happen there)
+    ema_model = None
+    if options['ema_decay'] > 0 and rank == 0:
+        ema_model = copy.deepcopy(model.module).eval()
+        for q in ema_model.parameters():
+            q.requires_grad_(False)
+        if restore_optim is not None and restore_optim.get('ema') is not None:
+            ema_model.load_state_dict(restore_optim['ema'])
+        ema_params = list(ema_model.parameters())
+        live_params = list(model.module.parameters())
  
     early_stopper = EarlyStopper(patience=patience, min_delta=0.0001)
  
@@ -426,6 +460,8 @@ if __name__ == '__main__':
             print(f"[epoch {ep+1}] lr = {lr:.3e}")
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
+        train_losses_objective = RunningAverage()
+        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft')}
         n_skipped, max_gnorm, gnorms = 0, 0.0, []
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
@@ -442,6 +478,14 @@ if __name__ == '__main__':
             loss_abs = loss_criterion((outE, outN, outZ),
                                     (uE_ds, uN_ds, uZ_ds),
                                     loss_weights, relative=False)
+            loss_train = loss_rel
+            if is_nd:
+                ramp = min(1., ep / options['aux_ramp_epochs']) if options['aux_ramp_epochs'] > 0 else 1.
+                loss_train, terms = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), ramp * options['w_trace'],
+                                              ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'])
+                train_losses_objective.update(loss_train.item(), nb)
+                for kt, vt in terms.items():
+                    train_terms[kt].update(vt.item() if torch.is_tensor(vt) else float(vt), nb)
             
             train_losses_relative.update(loss_rel.item(), nb)
             train_losses_absolute.update(loss_abs.item(), nb)
@@ -449,13 +493,17 @@ if __name__ == '__main__':
             # compute gradients and update parameters
             optimizer.zero_grad()
 
-            loss_rel.backward()
+            loss_train.backward()
             # gradients are all-reduced by DDP, so every rank sees the same norm and skips the same steps
 
             gnorm = torch.nn.utils.clip_grad_norm_(trainable_params,
                                                    options['grad_clip'] if options['grad_clip'] > 0 else float('inf'))
             if torch.isfinite(gnorm):
                 optimizer.step()
+                if ema_model is not None:
+                    with torch.no_grad():
+                        torch._foreach_mul_(ema_params, options['ema_decay'])
+                        torch._foreach_add_(ema_params, [q.detach() for q in live_params], alpha=1 - options['ema_decay'])
             else:
                 n_skipped += 1
             max_gnorm = max(max_gnorm, float(gnorm) if torch.isfinite(gnorm) else float('inf'))
@@ -471,19 +519,32 @@ if __name__ == '__main__':
             train_history.setdefault(key, []).append(val)
         train_history['loss_relative'].append(train_losses_relative.avg)
         train_history['loss_absolute'].append(train_losses_absolute.avg)
+        if is_nd:
+            train_history.setdefault('loss_objective', []).append(train_losses_objective.avg)
+            for kt, vt in train_terms.items():
+                train_history.setdefault(f'term_{kt}', []).append(vt.avg)
 
         # validation
         should_stop = torch.zeros(1, device=device)
+        val_metric = torch.zeros(1, device=device)
         if rank == 0:
             model.eval()
+            val_net = ema_model if ema_model is not None else model.module
             with torch.no_grad():
                 val_losses_relative = RunningAverage()
                 val_losses_absolute = RunningAverage()
                 val_losses_physical = RunningAverage()
+                val_losses_objective = RunningAverage()
+                val_bands = BandStats(dt=0.02 * options['downsample_k'])
 
                 for _ in val_loader:
                     # validation on rank 0 only: bypass the DDP wrapper so no collective is issued
-                    (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_, net=model.module)
+                    (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_, net=val_net)
+                    if is_nd:
+                        lo, _t = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), options['w_trace'],
+                                           options['w_dt'], options['w_stft'], options['trace_floor'])
+                        val_losses_objective.update(lo.item(), nb)
+                        val_bands.update((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds))
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)
                         loss_phys = loss_criterion(tuple(to_physical(o, U) for o in (outE, outN, outZ)),
                                                    tuple(to_physical(o, U) for o in (uE_ds, uN_ds, uZ_ds)),
@@ -504,7 +565,15 @@ if __name__ == '__main__':
                 val_history['loss_relative'].append(val_losses_relative.avg)
                 val_history['loss_absolute'].append(val_losses_absolute.avg)
                 val_history.setdefault('loss_relative_physical', []).append(val_losses_physical.avg)
-                lr_scheduler.step(val_losses_relative.avg) 
+                if is_nd:
+                    val_history.setdefault('loss_objective', []).append(val_losses_objective.avg)
+                    br = val_bands.result()
+                    val_history['bands_hz'] = br['bands_hz']
+                    val_history.setdefault('band_nrmse', []).append(br['nrmse'])
+                    val_history.setdefault('band_energy_ratio', []).append(br['energy_ratio'])
+                # model selection on the training objective (= relative L1 when no extra term is used)
+                sel = val_losses_objective.avg if is_nd else val_losses_relative.avg
+                val_metric.fill_(sel)
             
 
             t2 = timeit.default_timer()
@@ -512,15 +581,16 @@ if __name__ == '__main__':
                   f' - Training accuracy = {train_losses_absolute.avg:.5f} - Validation accuracy = {val_losses_absolute.avg:.5f}'
                   + (f' - Validation loss (physical units) = {val_losses_physical.avg:.5f}' if is_nd else ''), flush=True)
 
-            # save the model
-            if val_losses_relative.avg < best_loss:
-                best_loss = val_losses_relative.avg
-                torch.save(model.module.state_dict(), f'{dir_logs}models/bestmodel-{name_config}-epochs{epochs}.pt')
+            # save the model (EMA weights when enabled)
+            if sel < best_loss:
+                best_loss = sel
+                torch.save(val_net.state_dict(), f'{dir_logs}models/bestmodel-{name_config}-epochs{epochs}.pt')
  
             # save resumable checkpoint every epoch
             torch.save({
                 'epoch': ep,
                 'model': model.module.state_dict(),
+                'ema': ema_model.state_dict() if ema_model is not None else None,
                 'optimizer': optimizer.state_dict(),
                 'scheduler': lr_scheduler.state_dict(),
                 'best_loss': best_loss,
@@ -534,7 +604,7 @@ if __name__ == '__main__':
                            'epochs': list(range(1, len(train_history['loss_relative']) + 1)),
                            'train': train_history, 'val': val_history}, fm)
 
-            if early_stopper.early_stop(val_losses_relative.avg):
+            if early_stopper.early_stop(sel):
                 should_stop.fill_(1)
 
             # stop before the wall-time limit; the latest checkpoint is kept for resubmission
@@ -560,6 +630,13 @@ if __name__ == '__main__':
                 last_epoch_saved = ep # to remove the last intermediate save at the end
 
 
+        # every rank steps the scheduler with the same metric, so the learning rates stay identical
+        # (the scheduler used to step on rank 0 only: after a plateau decay the replicas diverged)
+        dist.broadcast(val_metric, src=0)
+        if options['scheduler'] == 'cosine':
+            lr_scheduler.step()
+        else:
+            lr_scheduler.step(val_metric.item())
         dist.broadcast(should_stop, src=0)
         if should_stop.item() == 2:
             time_stop = True

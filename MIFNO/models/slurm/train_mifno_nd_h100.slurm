@@ -26,7 +26,12 @@ SMOKE=${SMOKE:-0}
 LR=${LR:-0.0004}
 CLIP=${CLIP:-1.0}
 TAG=${TAG:-}
-export LR CLIP TAG
+DV=${DV:-16}                 # channels
+MT=${MT:-32}                 # time modes of the last 2 layers (32 -> 5 Hz over 6.4 s, 40 -> 6.25 Hz)
+EPOCHS=${EPOCHS:-200}
+INIT=${INIT:-}               # optional state_dict to start from (fine-tuning); ignored when resuming
+EXTRA_ARGS=${EXTRA_ARGS:-}   # further train.py options (losses, augmentation, scheduler, EMA)
+export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS
 
 module purge
 module load arch/h100
@@ -48,21 +53,22 @@ NLAYERS=16
 LIST_D12="$(printf '32 %.0s' $(seq 16))"
 LIST_M12="$(printf '16 %.0s' $(seq 16))"
 LIST_D3="$(printf '32 %.0s' $(seq 12))64 128 256 320"
-LIST_M3="$(printf '16 %.0s' $(seq 12))16 32 32 32"
+LIST_M3="$(printf '16 %.0s' $(seq 12))16 32 $MT $MT"   # layer 14 sees 64 time samples: <= 33 modes
 
 if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
     EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke"; WALL=0.4
 else
-    EXTRA="@Ntrain 27000 @Nval 2000 @epochs 200${TAG:+ @additional_name $TAG}"; WALL=19.5
+    EXTRA="@Ntrain 27000 @Nval 2000 @epochs $EPOCHS${TAG:+ @additional_name $TAG}"; WALL=19.5
 fi
-NAME="MIFNO_ND3D-moment-dv16-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource-nd-tf16-cf0-film$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
+NAME="MIFNO_ND3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource-nd-tf16-cf0-film$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
 LATEST=$LOGS/models/latest-$NAME.pt
 RESTART=""
-[ -f "$LATEST" ] && RESTART="@restart_model $LATEST" && echo "Resuming from $LATEST"
+if [ -f "$LATEST" ]; then RESTART="@restart_model $LATEST"; echo "Resuming from $LATEST"
+elif [ -n "$INIT" ]; then RESTART="@restart_model $INIT"; echo "Initialising from $INIT"; fi
 
 srun torchrun --standalone --nproc_per_node=4 train.py \
-    @model_type MIFNO_ND @nlayers $NLAYERS @branching_index 4 @dv 16 \
+    @model_type MIFNO_ND @nlayers $NLAYERS @branching_index 4 @dv $DV \
     @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
     @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
     @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \
@@ -70,10 +76,10 @@ srun torchrun --standalone --nproc_per_node=4 train.py \
     @num_workers 12 @walltime_hours $WALL \
     @dir_data_train $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train \
     @dir_data_val $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val \
-    @dir_logs $LOGS $EXTRA $RESTART
+    @dir_logs $LOGS $EXTRA $EXTRA_ARGS $RESTART
 
 # Chain the next job while training is not finished
 if [ "$SMOKE" != "1" ] && [ -f "$LATEST" ]; then
     echo "Latest checkpoint still present: resubmitting"
-    sbatch --export=ALL $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
+    sbatch --export=ALL --job-name=$SLURM_JOB_NAME $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
 fi
