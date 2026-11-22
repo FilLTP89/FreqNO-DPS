@@ -122,7 +122,7 @@ class Acc:
     ''' per-sample relative L1 (sum over E, N, Z, as the training loss), relative L1 of du/dt,
     log10 PGV ratio (per component), per-band errors '''
     def __init__(self, dt):
-        self.l1, self.l1dt, self.pgv = [], [], []
+        self.l1, self.l1dt, self.pgv, self.pre = [], [], [], []
         self.bands = BandStats(dt=dt)
 
     def add(self, pred, true):
@@ -132,6 +132,13 @@ class Acc:
             dp, dt_ = np.diff(pr, axis=-1), np.diff(tr, axis=-1)
             self.l1dt.append(float((np.abs(dp - dt_) / (np.abs(dt_).mean(axis=(1, 2, 3), keepdims=True) + 1e-30)).mean(axis=(1, 2, 3)).sum()))
             self.pgv.append(np.log10(np.abs(pr).max(axis=(1, 2, 3)) / np.abs(tr).max(axis=(1, 2, 3))).tolist())
+            # precursor energy: predicted energy more than 10 samples before the true first arrival of each
+            # receiver (first time |u| > 5 % of its max), as a fraction of the predicted energy
+            amp = np.sqrt((tr ** 2).sum(0))
+            ta = (amp > 0.05 * amp.max(-1, keepdims=True)).argmax(-1)
+            before = np.arange(tr.shape[-1])[None, None, :] < (ta[..., None] - 10)
+            e = (pr ** 2).sum(0)
+            self.pre.append(float((e * before).sum() / (e.sum() + 1e-30)))
         tp = lambda x: tuple(torch.as_tensor(x[:, c, ..., None]) for c in range(3))
         self.bands.update(tp(pred), tp(true))
 
@@ -139,7 +146,8 @@ class Acc:
         pgv = np.array(self.pgv)
         r = dict(rel_L1=float(np.mean(self.l1)), rel_L1_median=float(np.median(self.l1)),
                  rel_L1_dt=float(np.mean(self.l1dt)), log10_pgv_ratio_median=float(np.median(pgv)),
-                 log10_pgv_ratio_abs_median=float(np.median(np.abs(pgv))), **self.bands.result())
+                 log10_pgv_ratio_abs_median=float(np.median(np.abs(pgv))),
+                 precursor_energy_fraction=float(np.mean(self.pre)), **self.bands.result())
         if per_sample:
             r['per_sample_rel_L1'] = self.l1
         return r
@@ -207,17 +215,22 @@ if 'moment' in args.tests:
             name = '+'.join(x for x, on in zip(('mirrorE', 'mirrorN', 'swapEN'), g) if on) or 'identity'
             R['D4 ' + name] = {'rel_L1': r['rel_L1']}
         # superposition: same geology and position, mechanisms Ma (own) and Mb (another sample's)
-        err_sup, err_odd = [], []
+        err_sup, err_supn, err_odd = [], [], []
         for i0 in range(0, len(S), args.bs):
             chunk = S[i0:i0 + args.bs]
             Mb = [S[partner[i0 + j]]['M'] for j in range(len(chunk))]
             ua = m(chunk); ub = m([dict(b, M=mb) for b, mb in zip(chunk, Mb)])
             uab = m([dict(b, M=b['M'] + mb) for b, mb in zip(chunk, Mb)])
             uneg = m([dict(b, M=-b['M']) for b in chunk])
+            # same, with the sum rescaled to the norm of Ma (moment amplitude kept in the training range)
+            c = [np.linalg.norm(b['M']) / np.linalg.norm(b['M'] + mb) for b, mb in zip(chunk, Mb)]
+            uabn = m([dict(b, M=cj * (b['M'] + mb)) for b, mb, cj in zip(chunk, Mb, c)])
             for j in range(len(chunk)):
                 err_sup.append(np.abs(uab[j] - ua[j] - ub[j]).sum() / np.abs(uab[j]).sum())
+                err_supn.append(np.abs(uabn[j] - c[j] * (ua[j] + ub[j])).sum() / np.abs(uabn[j]).sum())
                 err_odd.append(np.abs(uneg[j] + ua[j]).sum() / np.abs(ua[j]).sum())
         R['superposition_error'] = float(np.mean(err_sup))
+        R['superposition_error_normed'] = float(np.mean(err_supn))
         R['odd_symmetry_error'] = float(np.mean(err_odd))
         results['moment'][lab] = R
         print('moment', lab, json.dumps({k: (round(v['rel_L1'], 3) if isinstance(v, dict) else round(v, 3)) for k, v in R.items()}), flush=True)

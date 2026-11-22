@@ -19,12 +19,19 @@ def _scale(t, eps=1e-6):
     return t.abs().mean(dim=(1, 2, 3, 4), keepdim=True) + eps
 
 
-def rel_global(p, t):
-    return ((p - t).abs() / _scale(t)).mean()
+def _ext(scale, t):
+    ''' per-sample scale (B,) given from outside (e.g. full-window mean |u| for cropped windows) '''
+    return scale.reshape(-1, *([1] * (t.ndim - 1))) + 1e-6
 
 
-def rel_trace(p, t, floor=0.1):
-    sc = torch.maximum(t.abs().mean(dim=(3, 4), keepdim=True), floor * _scale(t))
+def rel_global(p, t, scale=None):
+    sc = _scale(t) if scale is None else _ext(scale, t)
+    return ((p - t).abs() / sc).mean()
+
+
+def rel_trace(p, t, floor=0.1, scale=None):
+    ref = _scale(t) if scale is None else _ext(scale, t)
+    sc = torch.maximum(t.abs().mean(dim=(3, 4), keepdim=True), floor * ref)
     return ((p - t).abs() / sc).mean()
 
 
@@ -48,13 +55,16 @@ def stft_loss(p, t, n_ffts=(32, 64, 128), floor=1e-2):
     return loss / len(n_ffts)
 
 
-def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1):
-    ''' pred, targ: tuples (E, N, Z). Returns (total, dict of the four terms summed over components) '''
+def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scales=None):
+    ''' pred, targ: tuples (E, N, Z). scales: optional (B, 3) per-sample, per-component amplitude used instead
+    of the mean |targ| of the window (time-cropped training: a window that ends before the main arrivals
+    must not get an enormous weight). Returns (total, dict of the four terms summed over components) '''
     terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0.}
-    for p, t in zip(pred, targ):
-        terms['global'] = terms['global'] + rel_global(p, t)
+    for c, (p, t) in enumerate(zip(pred, targ)):
+        sc = None if scales is None else scales[:, c]
+        terms['global'] = terms['global'] + rel_global(p, t, sc)
         if w_trace > 0:
-            terms['trace'] = terms['trace'] + rel_trace(p, t, trace_floor)
+            terms['trace'] = terms['trace'] + rel_trace(p, t, trace_floor, sc)
         if w_dt > 0:
             terms['dt'] = terms['dt'] + rel_dt(p, t)
         if w_stft > 0:

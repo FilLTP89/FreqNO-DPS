@@ -29,6 +29,9 @@ class TimeCrop:
 
     def __call__(self, batch):
         b = list(default_collate(batch))
+        # per-sample, per-component amplitude of the full window: the loss of a cropped window is measured
+        # in units of the event's amplitude, not of the (possibly almost empty) window
+        b.append(torch.stack([b[i].abs().mean(dim=(1, 2, 3, 4)) for i in (1, 2, 3)], dim=1))
         T_w = self.lengths[int(torch.randint(len(self.lengths), (1,)))] if self.lengths else b[1].shape[3]
         k = self.decims[int(torch.randint(len(self.decims), (1,)))]
         for i in (1, 2, 3):
@@ -477,11 +480,13 @@ if __name__ == '__main__':
             k = options['downsample_k']
             u = tuple(ui[:, :, :, ::k, :] for ui in u)
             out = net(a, s, cond, L_over_lam, dt_hat * k, T_out=u[0].shape[3])
+            run_batch.scales = batch[9].to(device) if len(batch) > 9 else None
         else:
             U = None
             out = net(a, s)
         return out, u, get_batch_size(a), U
 
+    run_batch.scales = None
     time_stop = False
     last_epoch_saved = start_epoch
     epoch_times = []
@@ -518,7 +523,9 @@ if __name__ == '__main__':
             if is_nd:
                 ramp = min(1., ep / options['aux_ramp_epochs']) if options['aux_ramp_epochs'] > 0 else 1.
                 loss_train, terms = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), ramp * options['w_trace'],
-                                              ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'])
+                                              ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'],
+                                              scales=run_batch.scales)
+                loss_rel = terms['global']
                 train_losses_objective.update(loss_train.item(), nb)
                 for kt, vt in terms.items():
                     train_terms[kt].update(vt.item() if torch.is_tensor(vt) else float(vt), nb)
@@ -578,7 +585,8 @@ if __name__ == '__main__':
                     (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_, net=val_net)
                     if is_nd:
                         lo, _t = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), options['w_trace'],
-                                           options['w_dt'], options['w_stft'], options['trace_floor'])
+                                           options['w_dt'], options['w_stft'], options['trace_floor'],
+                                           scales=run_batch.scales)
                         val_losses_objective.update(lo.item(), nb)
                         val_bands.update((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds))
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)
@@ -591,6 +599,8 @@ if __name__ == '__main__':
                     loss_rel_val = loss_criterion((outE, outN, outZ),
                                             (uE_ds, uN_ds, uZ_ds),
                                             loss_weights, relative=True)
+                    if is_nd:   # same normalisation as the training loss (full-window amplitude when cropped)
+                        loss_rel_val = _t['global']
                     loss_abs_val = loss_criterion((outE, outN, outZ),
                                             (uE_ds, uN_ds, uZ_ds),
                                             loss_weights, relative=False)
