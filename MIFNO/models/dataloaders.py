@@ -99,8 +99,9 @@ def norm_constant_distance_Vs(s, a, S_in=32, S_in_z=32, Dx=9600, Dy=9600, Dz=960
 class GeologyTracesSourceDataset(Dataset):
     def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, 
                  transform_a='normal', N=None, orientation=None,
-                 transform_angle=None, transform_position=None, transform_traces=None):
-        ''' 
+                 transform_angle=None, transform_position=None, transform_traces=None, augment=False):
+        ''' augment: random symmetry of the square (D4, exact, see augment.py) at each access (orientation 'moment')
+
         dir_data: list of strings: path to folders where data are stored
         T_out: int: number of time steps in outputs
         S_in: int: number of grid points along x and y, in inputs
@@ -123,6 +124,9 @@ class GeologyTracesSourceDataset(Dataset):
         self.transform_position = transform_position
         self.transform_traces = transform_traces
         self.orientation = orientation
+        self.augment = augment
+        if augment and orientation != 'moment':
+            raise ValueError('D4 augmentation needs the moment-tensor source')
 
         a_mean = np.load(dir_data[0] + '/a_mean.npy')
         a_std = np.load(dir_data[0] + '/a_std.npy')
@@ -158,7 +162,31 @@ class GeologyTracesSourceDataset(Dataset):
     def __len__(self):
         return len(self.all_files)
 
+    def _getitem_d4(self, idx):
+        ''' same outputs as __getitem__ (moment source), after a random symmetry of the square applied to the raw
+        sample (geology, source position, moment tensor, traces), i.e. before any normalisation '''
+        with h5py.File(self.all_files[idx], 'r') as f:
+            a = f['a'][:self.S_in, :self.S_in, :self.S_in_z]
+            s_raw = f['s'][:].astype(np.float64)
+            M = f['moment'][:].astype(np.float64)
+            uE, uN, uZ = (f[c][:self.S_out, :self.S_out, :self.T_out] for c in ('uE', 'uN', 'uZ'))
+        fe, fn, sw = (bool(b) for b in torch.randint(0, 2, (3,)))
+        a, s_raw, M, uE, uN, uZ = d4_transform(a, s_raw, M, uE, uN, uZ, fe, fn, sw)
+        norm_cst = norm_constant_distance_Vs(s_raw, a) if self.transform_traces == 'distance_Vs' else 1
+        if self.transform_a is not None:
+            a = self.ANorm.forward(a)
+        s = s_raw / np.array(self.transform_position) if self.transform_position is not None else s_raw
+        s = np.expand_dims(np.concatenate([s.astype(np.float32), M.astype(np.float32)]), axis=0)
+        out = []
+        for u in (uE, uN, uZ):
+            u = np.expand_dims(u, axis=3)
+            u *= norm_cst                       # in place: keeps float32, as in __getitem__
+            out.append(u)
+        return np.expand_dims(a, axis=3), out[0], out[1], out[2], s, norm_cst
+
     def __getitem__(self, idx):
+        if self.augment:
+            return self._getitem_d4(idx)
         f = h5py.File(self.all_files[idx], 'r')
         a = f['a'][:self.S_in, :self.S_in, :self.S_in_z]
         if self.transform_a is not None:

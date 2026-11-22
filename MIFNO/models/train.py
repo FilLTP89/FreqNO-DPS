@@ -160,6 +160,9 @@ if __name__ == '__main__':
     verbose = 2 if rank == 0 else 0
 
     is_nd = model_type == 'MIFNO_ND'
+    # objective of losses_nd.py (extra loss terms, val selection on it): MIFNO_ND, or the original MIFNO when an
+    # extra term is requested (same training recipe for both models)
+    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env'))
     c_ref = 1.0
     if is_nd:
         if options['scale_stats'] == '':
@@ -176,7 +179,7 @@ if __name__ == '__main__':
                                               S_out=S_out, T_out=T_out,
                                               transform_a='normal', N=Ntrain, orientation=source_orientation, 
                                               transform_position=transform_position, transform_angle='unit',
-                                              transform_traces=normalize_traces)
+                                              transform_traces=normalize_traces, augment=options['augment'])
         val_data = GeologyTracesSourceDataset(options['dir_data_val'], S_in=S_in, S_in_z=S_in_z,
                                             S_out=S_out, T_out=T_out,
                                             transform_a='normal', N=Nval, orientation=source_orientation,
@@ -532,7 +535,7 @@ if __name__ == '__main__':
                                     (uE_ds, uN_ds, uZ_ds),
                                     loss_weights, relative=False)
             loss_train = loss_rel
-            if is_nd:
+            if use_obj:
                 ramp = min(1., ep / options['aux_ramp_epochs']) if options['aux_ramp_epochs'] > 0 else 1.
                 loss_train, terms = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), ramp * options['w_trace'],
                                               ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'],
@@ -575,7 +578,7 @@ if __name__ == '__main__':
             train_history.setdefault(key, []).append(val)
         train_history['loss_relative'].append(train_losses_relative.avg)
         train_history['loss_absolute'].append(train_losses_absolute.avg)
-        if is_nd:
+        if use_obj:
             train_history.setdefault('loss_objective', []).append(train_losses_objective.avg)
             for kt, vt in train_terms.items():
                 train_history.setdefault(f'term_{kt}', []).append(vt.avg)
@@ -596,7 +599,7 @@ if __name__ == '__main__':
                 for _ in val_loader:
                     # validation on rank 0 only: bypass the DDP wrapper so no collective is issued
                     (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, U = run_batch(_, net=val_net)
-                    if is_nd:
+                    if use_obj:
                         lo, _t = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), options['w_trace'],
                                            options['w_dt'], options['w_stft'], options['trace_floor'],
                                            scales=run_batch.scales, w_env=options['w_env'],
@@ -625,14 +628,14 @@ if __name__ == '__main__':
                 val_history['loss_relative'].append(val_losses_relative.avg)
                 val_history['loss_absolute'].append(val_losses_absolute.avg)
                 val_history.setdefault('loss_relative_physical', []).append(val_losses_physical.avg)
-                if is_nd:
+                if use_obj:
                     val_history.setdefault('loss_objective', []).append(val_losses_objective.avg)
                     br = val_bands.result()
                     val_history['bands_hz'] = br['bands_hz']
                     val_history.setdefault('band_nrmse', []).append(br['nrmse'])
                     val_history.setdefault('band_energy_ratio', []).append(br['energy_ratio'])
                 # model selection on the training objective (= relative L1 when no extra term is used)
-                sel = val_losses_objective.avg if is_nd else val_losses_relative.avg
+                sel = val_losses_objective.avg if use_obj else val_losses_relative.avg
                 val_metric.fill_(sel)
             
 
