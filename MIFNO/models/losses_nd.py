@@ -9,7 +9,12 @@ All tensors are (B, X, Y, T, 1), in dimensionless units u/U.
       + w_dt    * rel_global(du/dt)    relative L1 of the time derivative: weights the error by ~2 pi f
       + w_stft  * multi-resolution STFT loss (spectral convergence + log-magnitude), phase-free:
                                        penalises missing energy, i.e. smoothed-out wiggles
+      + w_env   * log-envelope loss    |log env(p) - log env(t)|, env = RMS over short windows, floored at
+                                       env_floor * RMS of the true trace: phase-free and the same weight for
+                                       every receiver whatever its amplitude. A pointwise loss rewards damping
+                                       what cannot be timed exactly (far receivers, coda); this term does not.
 """
+import torch.nn.functional as F
 import torch
 
 BANDS_HZ = (0., 1., 2., 3., 4., 5., 25.)
@@ -55,11 +60,22 @@ def stft_loss(p, t, n_ffts=(32, 64, 128), floor=1e-2):
     return loss / len(n_ffts)
 
 
-def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scales=None):
+def env_loss(p, t, win=16, floor=0.03):
+    ''' mean over traces and windows of |log env_p - log env_t| (env: RMS over windows of win samples, hop win/2) '''
+    B, X, Y, T, _ = t.shape
+    p2, t2 = p[..., 0].reshape(-1, 1, T), t[..., 0].reshape(-1, 1, T)
+    ep = F.avg_pool1d(p2 ** 2, win, stride=win // 2).clamp_min(0).sqrt()
+    et = F.avg_pool1d(t2 ** 2, win, stride=win // 2).clamp_min(0).sqrt()
+    fl = floor * t2.pow(2).mean(dim=-1, keepdim=True).sqrt() + 1e-6 * t2.abs().mean()
+    return (torch.log(ep + fl) - torch.log(et + fl)).abs().mean()
+
+
+def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scales=None, w_env=0., env_win=16,
+              w_global=1.):
     ''' pred, targ: tuples (E, N, Z). scales: optional (B, 3) per-sample, per-component amplitude used instead
     of the mean |targ| of the window (time-cropped training: a window that ends before the main arrivals
     must not get an enormous weight). Returns (total, dict of the four terms summed over components) '''
-    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0.}
+    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0.}
     for c, (p, t) in enumerate(zip(pred, targ)):
         sc = None if scales is None else scales[:, c]
         terms['global'] = terms['global'] + rel_global(p, t, sc)
@@ -69,7 +85,10 @@ def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scale
             terms['dt'] = terms['dt'] + rel_dt(p, t)
         if w_stft > 0:
             terms['stft'] = terms['stft'] + stft_loss(p, t)
-    total = terms['global'] + w_trace * terms['trace'] + w_dt * terms['dt'] + w_stft * terms['stft']
+        if w_env > 0:
+            terms['env'] = terms['env'] + env_loss(p, t, env_win)
+    total = (w_global * terms['global'] + w_trace * terms['trace'] + w_dt * terms['dt'] + w_stft * terms['stft']
+             + w_env * terms['env'])
     return total, terms
 
 

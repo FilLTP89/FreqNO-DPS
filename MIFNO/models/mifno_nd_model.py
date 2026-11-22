@@ -19,6 +19,8 @@ Differences with MIFNO_3D (same trunk, same source branch):
     windows of different physical duration. time_features=False removes the explicit time index
     at Q (ablation). time_norm='window' indexes time by the fraction of the window, t / duration,
     instead of absolute time in periods (ablation of the time normalisation).
+  * amp_head=True: learned per-receiver gain (GainHead), the output is Q(y, t) * exp(g(x, y)); a spatial FiLM
+    on the output amplitude, to be trained with a phase-free amplitude term (losses_nd.env_loss).
 """
 import math
 import numpy as np
@@ -49,13 +51,35 @@ class FiLMHead(nn.Module):
         return self.fc2(F.gelu(h))
 
 
+class GainHead(nn.Module):
+    ''' learned per-receiver, per-component log-gain g(x, y): output = Q(y, t) * exp(g). Input: time-pooled trunk
+    features (mean and RMS over t) of each receiver, FiLM-modulated by (conditioning, source). Last layer
+    zero-initialised: exp(g) = 1, so a model fine-tuned from a checkpoint without gain starts unchanged. '''
+    def __init__(self, in_dim, hidden, film_in, g_max=4.):
+        super().__init__()
+        self.fc1 = WNLinear(2 * in_dim, hidden, wnorm=True)
+        self.fc2 = nn.Linear(hidden, 3)
+        nn.init.zeros_(self.fc2.weight); nn.init.zeros_(self.fc2.bias)
+        self.film = nn.Sequential(nn.Linear(film_in, 128), nn.GELU(), nn.Linear(128, 2 * hidden))
+        nn.init.zeros_(self.film[-1].weight); nn.init.zeros_(self.film[-1].bias)
+        self.g_max = g_max
+
+    def forward(self, y, sc):
+        ''' y: (B, C, X, Y, T) trunk output; sc: (B, film_in) -> g: (B, X, Y, 3) '''
+        feat = torch.cat((y.mean(-1), y.pow(2).mean(-1).add(1e-8).sqrt()), dim=1).permute(0, 2, 3, 1)
+        gam, bet = self.film(sc).chunk(2, dim=-1)
+        h = self.fc1(feat) * (1 + gam[:, None, None]) + bet[:, None, None]
+        return self.g_max * torch.tanh(self.fc2(F.gelu(h)) / self.g_max)
+
+
 class MIFNO_ND_3D(nn.Module):
     def __init__(self, list_D1, list_D2, list_D3, list_M1, list_M2, list_M3,
                  width, output_dim=1, source_dim=9, cond_dim=COND_DIM,
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
-                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref'):
+                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False):
         super().__init__()
+        self.amp_head = amp_head
         assert time_norm in ('ref', 'window')
         self.time_norm = time_norm
         self.cond_duration = cond_duration
@@ -115,6 +139,8 @@ class MIFNO_ND_3D(nn.Module):
             nn.init.zeros_(self.film[-1].weight)   # identity modulation at initialisation
             nn.init.zeros_(self.film[-1].bias)
         self.hidden_q = hidden_q
+        if amp_head:
+            self.gain = GainHead(3 * width, hidden_q, cond_dim + source_dim)
 
     # ---------------------------------------------------------------- encodings
     def get_grid(self, shape, L_over_lam, device):
@@ -207,4 +233,7 @@ class MIFNO_ND_3D(nn.Module):
         uE = self.QE(yf, *mods[0])
         uN = self.QN(yf, *mods[1])
         uZ = self.QZ(yf, *mods[2])
+        if self.amp_head:
+            g = self.gain(y, sc).exp()[:, :, :, None, :]                 # (B, X, Y, 1, 3)
+            uE, uN, uZ = uE * g[..., 0:1], uN * g[..., 1:2], uZ * g[..., 2:3]
         return uE, uN, uZ

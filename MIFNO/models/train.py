@@ -91,6 +91,10 @@ parser.add_argument('@num_workers', type=int, default=8, help="Dataloader worker
 parser.add_argument('@w_trace', type=float, default=0., help="MIFNO_ND: weight of the per-trace relative L1 (losses_nd.py)")
 parser.add_argument('@w_dt', type=float, default=0., help="MIFNO_ND: weight of the relative L1 on du/dt")
 parser.add_argument('@w_stft', type=float, default=0., help="MIFNO_ND: weight of the multi-resolution STFT loss")
+parser.add_argument('@w_env', type=float, default=0., help="MIFNO_ND: weight of the log-envelope loss (phase-free amplitude, losses_nd.env_loss)")
+parser.add_argument('@env_win', type=int, default=16, help="MIFNO_ND: envelope window (samples)")
+parser.add_argument('@w_global', type=float, default=1., help="MIFNO_ND: weight of the global relative L1")
+parser.add_argument('@amp_head', action='store_true', help="MIFNO_ND: learned per-receiver gain exp(g(x,y)) on the output")
 parser.add_argument('@aux_ramp_epochs', type=int, default=0, help="MIFNO_ND: ramp the w_trace/w_dt/w_stft weights linearly from 0 over this many epochs (training only)")
 parser.add_argument('@trace_floor', type=float, default=0.1, help="MIFNO_ND: per-trace scale floor, fraction of the sample mean |u|")
 parser.add_argument('@augment', action='store_true', help="MIFNO_ND: random D4 symmetry of the training samples (augment.py)")
@@ -265,7 +269,8 @@ if __name__ == '__main__':
                             branching_index=branching_index, n_layers=nlayers, padding=padding,
                             n_time_freqs=options['n_time_freqs'], n_coord_freqs=options['n_coord_freqs'],
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
-                            time_features=not options['no_time_features'], time_norm=options['time_norm'])
+                            time_features=not options['no_time_features'], time_norm=options['time_norm'],
+                            amp_head=options['amp_head'])
 
     if model_type == 'FFNO':
         list_dv = np.array(options['list_dv']).astype(int)
@@ -314,6 +319,7 @@ if __name__ == '__main__':
                                            'cond duration':options['cond_duration'] if is_nd else None,
                                            'time features':(not options['no_time_features']) if is_nd else None,
                                            'time norm':options['time_norm'] if is_nd else None,
+                                           'amp head':options['amp_head'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
@@ -325,7 +331,7 @@ if __name__ == '__main__':
                                            'epochs':epochs,
                                            'learning rate':learning_rate,
                                            'loss weights (L1, L2)':loss_weights,
-                                           **{k: options[k] for k in ('w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
+                                           **{k: options[k] for k in ('w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
                                                                       'scheduler', 'warmup_epochs', 'lr_min_factor',
                                                                       'ema_decay', 'grad_clip')}
                            },
@@ -398,9 +404,13 @@ if __name__ == '__main__':
             if verbose:
                 print(f"Resuming from epoch {start_epoch} (best_loss={best_loss:.5f})")
         else:
-            model.load_state_dict(ckpt)
+            # plain state_dict (fine-tuning): layers added since (gain head) keep their initialisation
+            missing, unexpected = model.load_state_dict(ckpt, strict=False)
+            new = [k for k in missing if k.replace('module.', '').startswith('gain.')]
+            if unexpected or len(new) != len(missing):
+                raise RuntimeError(f'incompatible init: missing {missing}, unexpected {unexpected}')
             if verbose:
-                print("model loaded!")
+                print(f"model loaded! ({len(new)} new gain-head tensors initialised)")
 
     # ---- Train all params (you requested unfreeze everything) ----
     for name, p in model.named_parameters():
@@ -504,7 +514,7 @@ if __name__ == '__main__':
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
         train_losses_objective = RunningAverage()
-        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft')}
+        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env')}
         n_skipped, max_gnorm, gnorms = 0, 0.0, []
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
@@ -526,7 +536,8 @@ if __name__ == '__main__':
                 ramp = min(1., ep / options['aux_ramp_epochs']) if options['aux_ramp_epochs'] > 0 else 1.
                 loss_train, terms = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), ramp * options['w_trace'],
                                               ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'],
-                                              scales=run_batch.scales)
+                                              scales=run_batch.scales, w_env=ramp * options['w_env'],
+                                              env_win=options['env_win'], w_global=options['w_global'])
                 loss_rel = terms['global']
                 train_losses_objective.update(loss_train.item(), nb)
                 for kt, vt in terms.items():
@@ -588,7 +599,8 @@ if __name__ == '__main__':
                     if is_nd:
                         lo, _t = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), options['w_trace'],
                                            options['w_dt'], options['w_stft'], options['trace_floor'],
-                                           scales=run_batch.scales)
+                                           scales=run_batch.scales, w_env=options['w_env'],
+                                           env_win=options['env_win'], w_global=options['w_global'])
                         val_losses_objective.update(lo.item(), nb)
                         val_bands.update((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds))
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)
