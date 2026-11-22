@@ -17,7 +17,8 @@ Differences with MIFNO_3D (same trunk, same source branch):
     before the Q heads. With cond_duration=True the window length in periods,
     log(T_out * dt_hat / t_hat_ref), is appended to the conditioning, so the trunk can adapt to
     windows of different physical duration. time_features=False removes the explicit time index
-    at Q (ablation).
+    at Q (ablation). time_norm='window' indexes time by the fraction of the window, t / duration,
+    instead of absolute time in periods (ablation of the time normalisation).
 """
 import math
 import numpy as np
@@ -53,8 +54,10 @@ class MIFNO_ND_3D(nn.Module):
                  width, output_dim=1, source_dim=9, cond_dim=COND_DIM,
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
-                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True):
+                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref'):
         super().__init__()
+        assert time_norm in ('ref', 'window')
+        self.time_norm = time_norm
         self.cond_duration = cond_duration
         self.use_time_features = time_features
         cond_dim = cond_dim + int(cond_duration)
@@ -133,9 +136,14 @@ class MIFNO_ND_3D(nn.Module):
         return torch.stack(feats, dim=-1)
 
     def time_features(self, T, dt_hat, device):
-        ''' gamma(t_hat) with t_hat in periods of fmax. dt_hat: (B,) -> (B, T, 1+2K) '''
+        ''' gamma(t_hat) with t_hat in periods of fmax. dt_hat: (B,) -> (B, T, 1+2K)
+        time_norm='window': the time index is the fraction of the output window, n/T, written in
+        HEMEWS periods (n/T * t_hat_ref) so that on the full HEMEWS window it equals the 'ref' features '''
         n = torch.arange(T, device=device, dtype=torch.float32)
-        t = n[None, :] * dt_hat[:, None]                                 # (B, T)
+        if self.time_norm == 'window':
+            t = (n[None, :] / T * self.t_hat_ref).expand(dt_hat.shape[0], T)
+        else:
+            t = n[None, :] * dt_hat[:, None]                             # (B, T)
         feats = [t / self.t_hat_ref]
         for k in range(1, self.n_time_freqs + 1):
             ang = 2 * math.pi * t * k / self.n_time_freqs                 # k/K cycles per period, up to fmax

@@ -103,6 +103,7 @@ parser.add_argument('@time_decim', type=int, nargs='*', default=[1], help="MIFNO
 parser.add_argument('@val_T_w', type=int, default=0, help="MIFNO_ND: validation window length (0 = full)")
 parser.add_argument('@val_decim', type=int, default=1, help="MIFNO_ND: validation decimation factor")
 parser.add_argument('@cond_duration', action='store_true', help="MIFNO_ND: append the window length (in periods) to the conditioning")
+parser.add_argument('@time_norm', type=str, default='ref', choices=['ref', 'window'], help="MIFNO_ND: time index at Q = absolute time in periods ('ref') or fraction of the output window t/duration ('window')")
 parser.add_argument('@no_time_features', action='store_true', help="MIFNO_ND: no explicit time index at the Q heads (ablation)")
 parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
 options = parser.parse_args().__dict__
@@ -264,7 +265,7 @@ if __name__ == '__main__':
                             branching_index=branching_index, n_layers=nlayers, padding=padding,
                             n_time_freqs=options['n_time_freqs'], n_coord_freqs=options['n_coord_freqs'],
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
-                            time_features=not options['no_time_features'])
+                            time_features=not options['no_time_features'], time_norm=options['time_norm'])
 
     if model_type == 'FFNO':
         list_dv = np.array(options['list_dv']).astype(int)
@@ -312,6 +313,7 @@ if __name__ == '__main__':
                                            'film':(not options['no_film']) if is_nd else None,
                                            'cond duration':options['cond_duration'] if is_nd else None,
                                            'time features':(not options['no_time_features']) if is_nd else None,
+                                           'time norm':options['time_norm'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
