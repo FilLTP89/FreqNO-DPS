@@ -28,6 +28,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 try:
     from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d
@@ -100,6 +101,7 @@ class MIFNO_ND_3D(nn.Module):
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
                  n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0):
         super().__init__()
+        self.grad_ckpt = False   # runtime option (train.py @grad_ckpt): recompute each Fourier layer in backward
         self.hfs_patch = int(hfs_patch)
         self.amp_head = amp_head
         assert time_norm in ('ref', 'window')
@@ -215,6 +217,19 @@ class MIFNO_ND_3D(nn.Module):
         out[..., :n] = ft[..., :n]
         return torch.fft.irfft(out, n=T_out, dim=-1, norm='forward')
 
+    def _layer(self, i, x):
+        b, _ = self.spectral_layers[i](x)
+        x = self.modif_layers[i](x) + b
+        if self.hfs_patch > 0:
+            x = self.hfs[i](x)
+        return x
+
+    def _run_layer(self, i, x):
+        ''' Fourier layer i, with activation checkpointing when enabled (memory for wider models) '''
+        if self.grad_ckpt and self.training and torch.is_grad_enabled():
+            return checkpoint(self._layer, i, x, use_reentrant=False)
+        return self._layer(i, x)
+
     def forward(self, x, s, cond, L_over_lam, dt_hat, T_out=None):
         ''' x: (B, X, Y, Z, 1) log(Vs/V0); s: (B, 1, source_dim); cond: (B, cond_dim);
         L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods '''
@@ -226,10 +241,7 @@ class MIFNO_ND_3D(nn.Module):
             x = F.pad(x, [0, 0, 0, self.padding, 0, self.padding])
 
         for i in range(self.branching_index):
-            b, _ = self.spectral_layers[i](x)
-            x = self.modif_layers[i](x) + b
-            if self.hfs_patch > 0:
-                x = self.hfs[i](x)
+            x = self._run_layer(i, x)
 
         T_out = int(self.list_D3[-1]) if T_out is None else int(T_out)
         if self.cond_duration:   # window length in periods of fmax, relative to HEMEWS (6.4 s at 5 Hz)
@@ -240,10 +252,7 @@ class MIFNO_ND_3D(nn.Module):
         y = torch.cat((x + s3, x - s3, x * s3), dim=1)
 
         for i in range(self.branching_index, self.n_layers):
-            b, _ = self.spectral_layers[i](y)
-            y = self.modif_layers[i](y) + b
-            if self.hfs_patch > 0:
-                y = self.hfs[i](y)
+            y = self._run_layer(i, y)
         if self.padding != 0:
             y = y[..., :-self.padding, :-self.padding, :]
 

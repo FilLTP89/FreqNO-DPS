@@ -98,6 +98,7 @@ parser.add_argument('@w_bsp', type=float, default=0., help="MIFNO_ND: weight of 
 parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
 parser.add_argument('@optimizer', type=str, default='adam', choices=['adam', 'soap'], help="Adam, or SOAP (third_party/soap.py)")
 parser.add_argument('@soap_precond_freq', type=int, default=10, help="SOAP: preconditioner update frequency")
+parser.add_argument('@grad_ckpt', action='store_true', help="MIFNO_ND: activation checkpointing of every Fourier layer (less memory, ~30%% more compute)")
 parser.add_argument('@soap_betas', type=float, nargs=2, default=[0.9, 0.999], help="SOAP: (beta1, beta2); the authors use 0.95 0.95")
 parser.add_argument('@amp_head', action='store_true', help="MIFNO_ND: learned per-receiver gain exp(g(x,y)) on the output")
 parser.add_argument('@aux_ramp_epochs', type=int, default=0, help="MIFNO_ND: ramp the w_trace/w_dt/w_stft weights linearly from 0 over this many epochs (training only)")
@@ -279,6 +280,7 @@ if __name__ == '__main__':
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
                             time_features=not options['no_time_features'], time_norm=options['time_norm'],
                             amp_head=options['amp_head'], hfs_patch=options['hfs_patch'])
+        model.grad_ckpt = options['grad_ckpt']
 
     if model_type == 'FFNO':
         list_dv = np.array(options['list_dv']).astype(int)
