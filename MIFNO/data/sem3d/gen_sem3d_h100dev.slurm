@@ -1,0 +1,40 @@
+#!/bin/bash
+#SBATCH --job-name=sem3d_h100
+#SBATCH --account=odr@h100
+#SBATCH --constraint=h100
+#SBATCH --qos=qos_gpu_h100-dev
+#SBATCH --nodes=1
+#SBATCH --ntasks=4
+#SBATCH --gres=gpu:4
+#SBATCH --cpus-per-task=24
+#SBATCH --hint=nomultithread
+#SBATCH --time=02:00:00
+#SBATCH --output=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/logs/slurm/sem3d/%x_%j.out
+# SEM3D production on 4 H100 (one worker per GPU), same settings and row claims as gen_sem3d_a100.slurm.
+# Works through SPLITS in order, stops starting new samples 6 min before the limit, resubmits itself while rows remain.
+module purge; module load pytorch-gpu/py3/2.8.0
+D=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/data/sem3d
+OUT=${OUT:-$SCRATCH/SEM3D_T1280}
+export ENV_SEM=$D/env-h100.sh SEM_LAUNCH="srun --ntasks=1 --gres=gpu:1 --cpus-per-task=4 --exact"
+BUILD=$WORK/build/openacc/release-2025-rf-h100
+SPLITS=${SPLITS:-"test:129000:1000 val:127000:1700 train:100000:17000"}
+T_END=$(( $(date +%s) + 2 * 3600 - 6 * 60 ))
+worker() {
+    local w=$1
+    for spec in $SPLITS; do
+        IFS=: read -r split row0 ns <<<"$spec"; mkdir -p $OUT/$split/.claims
+        for ((k = 0; k < ns; k++)); do
+            [ $(date +%s) -ge $T_END ] && return
+            row=$((row0 + k)); name=sample$((row - 100000)).h5
+            [ -f $OUT/$split/$name ] || [ -f $OUT/$split/rejected/$name ] && continue
+            mkdir $OUT/$split/.claims/$row 2>/dev/null || continue
+            python $D/gen_sample.py --build $BUILD --row $row --pipeline rf --sim-time 12.8 --pml-material mean \
+                --pml-layers 3 --nsolids 0 --case $JOBSCRATCH/c$w --out $OUT/$split/$name || echo "row $row -> exit $?"
+        done
+    done
+    echo "worker $w: all rows claimed"; touch $JOBSCRATCH/done$w
+}
+for w in 0 1 2 3; do worker $w & done; wait
+if ! ls $JOBSCRATCH/done* >/dev/null 2>&1; then
+    for try in 1 2 3 4 5 6; do sbatch --export=ALL $D/gen_sem3d_h100dev.slurm && break; sleep 45; done
+fi
