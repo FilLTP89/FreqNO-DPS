@@ -99,7 +99,8 @@ class MIFNO_ND_3D(nn.Module):
                  width, output_dim=1, source_dim=9, cond_dim=COND_DIM,
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
-                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0):
+                 n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0,
+                 time_modes_physical=False):
         super().__init__()
         self.grad_ckpt = False   # runtime option (train.py @grad_ckpt): recompute each Fourier layer in backward
         self.hfs_patch = int(hfs_patch)
@@ -108,6 +109,10 @@ class MIFNO_ND_3D(nn.Module):
         self.time_norm = time_norm
         self.cond_duration = cond_duration
         self.use_time_features = time_features
+        # time-axis spectral weights indexed by physical frequency: in the layers whose input third axis is
+        # already time (input longer than the depth axis), the number of time modes follows the window length
+        self.time_modes_physical = time_modes_physical
+        self.time_layers = [i for i in range(1, n_layers) if list_D3[i - 1] > list_D3[0]]
         cond_dim = cond_dim + int(cond_duration)
         self.width = width
         self.output_dim = output_dim
@@ -246,6 +251,10 @@ class MIFNO_ND_3D(nn.Module):
         T_out = int(self.list_D3[-1]) if T_out is None else int(T_out)
         if self.cond_duration:   # window length in periods of fmax, relative to HEMEWS (6.4 s at 5 Hz)
             cond = torch.cat((cond, torch.log(T_out * dt_hat / self.t_hat_ref)[:, None]), dim=-1)
+        if self.time_modes_physical:
+            r = float((T_out * dt_hat / self.t_hat_ref).mean())     # one window length per batch
+            for i in self.time_layers:
+                self.spectral_layers[i].tscale = r
         sc = torch.cat((s, cond), dim=-1)
         s1 = self.MLP1(sc).reshape(B, 1, self.T1, self.T2)
         s3 = self.modif_dim_source(self.Conv3(self.Conv2(s1).unsqueeze(1)))

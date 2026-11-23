@@ -15,7 +15,8 @@ def load_nd(ckpt, arch, device='cpu'):
                         use_film=bool(ar['film']), cond_duration=bool(ar.get('cond duration') or False),
                         time_features=ar.get('time features') is not False,
                         time_norm=ar.get('time norm') or 'ref', amp_head=bool(ar.get('amp head') or False),
-                        hfs_patch=int(ar.get('hfs patch') or 0))
+                        hfs_patch=int(ar.get('hfs patch') or 0),
+                        time_modes_physical=bool(ar.get('time modes physical') or False))
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']

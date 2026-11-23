@@ -19,6 +19,7 @@ usage: python eval_step2.py <dir_test> --dir_train <dir_train> \
 import argparse, json, math
 import numpy as np
 import torch
+import os
 import h5py
 from losses_nd import BandStats
 from scaling import HEMEWS_DEFAULTS, compute_scales
@@ -45,6 +46,8 @@ L, DT = 9600., 0.02
 # ------------------------------------------------------------------ data (kept in memory)
 S = []
 for i in range(args.first, args.first + args.n):
+    if not os.path.exists(f'{args.dir_test}/sample{i}.h5'):   # SEM3D sets: rejected samples leave gaps
+        continue
     with h5py.File(f'{args.dir_test}/sample{i}.h5', 'r') as f:
         S.append(dict(a=f['a'][:].astype(np.float32), s=f['s'][:].astype(np.float64),
                       M=f['moment'][:].astype(np.float64), ang=f['angle'][:].astype(np.float64),

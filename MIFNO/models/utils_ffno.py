@@ -84,6 +84,7 @@ class FactorizedSpectralConv3d(nn.Module):
         self.modes_x = modes_x
         self.modes_y = modes_y
         self.modes_z = modes_z
+        self.tscale = None   # MIFNO_ND @time_modes_physical: window length / reference window, set per forward
         self.D1 = D1
         self.D2 = D2
         self.D3 = D3
@@ -129,11 +130,23 @@ class FactorizedSpectralConv3d(nn.Module):
         # Dimension Z
         x_ftz = torch.fft.rfft(x, dim=-1, norm='ortho')
         out_ft = x_ftz.new_zeros(B, self.out_dim, self.D1, self.D2, self.D3 // 2 + 1)
-        
-        out_ft[:, :, :min(S1,self.D1), :min(S2,self.D2), :self.modes_z] = torch.einsum(
+        wz, mz = torch.view_as_complex(self.fourier_weight[2]), self.modes_z
+        if self.tscale is not None and self.tscale != 1.0:
+            # third axis = a time window r times the reference one: mode k is the physical frequency k / r
+            # of the reference grid, so keep the same physical band (round(mz r) modes) and interpolate the
+            # weights linearly along the mode index (identity for r = 1)
+            r = float(self.tscale)
+            mz = max(1, min(int(round(self.modes_z * r)), S3 // 2 + 1, self.D3 // 2 + 1))
+            q = torch.arange(mz, device=x.device, dtype=torch.float32) / r
+            i0 = q.floor().long().clamp(max=self.modes_z - 1)
+            i1 = (i0 + 1).clamp(max=self.modes_z - 1)
+            f = (q - i0.float()).clamp(0., 1.).to(wz.real.dtype)
+            wz = wz[..., i0] * (1 - f) + wz[..., i1] * f
+
+        out_ft[:, :, :min(S1,self.D1), :min(S2,self.D2), :mz] = torch.einsum(
             "bixyz,ioz->boxyz",
-            x_ftz[:, :, :, :, :self.modes_z],
-            torch.view_as_complex(self.fourier_weight[2]))[:, :, :min(S1,self.D1), :min(S2,self.D2), :]
+            x_ftz[:, :, :, :, :mz],
+            wz)[:, :, :min(S1,self.D1), :min(S2,self.D2), :]
 
         xz = torch.fft.irfft(out_ft, n=self.D3, dim=-1, norm='ortho')
 

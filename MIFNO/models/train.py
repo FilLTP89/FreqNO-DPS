@@ -120,6 +120,7 @@ parser.add_argument('@time_decim', type=int, nargs='*', default=[1], help="MIFNO
 parser.add_argument('@val_T_w', type=int, default=0, help="MIFNO_ND: validation window length (0 = full)")
 parser.add_argument('@val_decim', type=int, default=1, help="MIFNO_ND: validation decimation factor")
 parser.add_argument('@cond_duration', action='store_true', help="MIFNO_ND: append the window length (in periods) to the conditioning")
+parser.add_argument('@time_modes_physical', action='store_true', help="MIFNO_ND: time-axis spectral weights indexed by physical frequency (number of time modes follows the window length)")
 parser.add_argument('@time_norm', type=str, default='ref', choices=['ref', 'window'], help="MIFNO_ND: time index at Q = absolute time in periods ('ref') or fraction of the output window t/duration ('window')")
 parser.add_argument('@no_time_features', action='store_true', help="MIFNO_ND: no explicit time index at the Q heads (ablation)")
 parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
@@ -286,7 +287,8 @@ if __name__ == '__main__':
                             n_time_freqs=options['n_time_freqs'], n_coord_freqs=options['n_coord_freqs'],
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
                             time_features=not options['no_time_features'], time_norm=options['time_norm'],
-                            amp_head=options['amp_head'], hfs_patch=options['hfs_patch'])
+                            amp_head=options['amp_head'], hfs_patch=options['hfs_patch'],
+                            time_modes_physical=options['time_modes_physical'])
         model.grad_ckpt = options['grad_ckpt']
 
     if model_type == 'FFNO':
@@ -338,6 +340,7 @@ if __name__ == '__main__':
                                            'time norm':options['time_norm'] if is_nd else None,
                                            'amp head':options['amp_head'] if is_nd else None,
                                            'hfs patch':options['hfs_patch'] if is_nd else None,
+                                           'time modes physical':options['time_modes_physical'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
@@ -542,7 +545,7 @@ if __name__ == '__main__':
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
         train_losses_objective = RunningAverage()
-        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env', 'bsp')}
+        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env', 'bsp', 'corr', 'causal', 'h1')}
         n_skipped, max_gnorm, gnorms = 0, 0.0, []
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
