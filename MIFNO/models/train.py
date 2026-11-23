@@ -98,6 +98,7 @@ parser.add_argument('@w_bsp', type=float, default=0., help="MIFNO_ND: weight of 
 parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
 parser.add_argument('@optimizer', type=str, default='adam', choices=['adam', 'soap'], help="Adam, or SOAP (third_party/soap.py)")
 parser.add_argument('@soap_precond_freq', type=int, default=10, help="SOAP: preconditioner update frequency")
+parser.add_argument('@soap_betas', type=float, nargs=2, default=[0.9, 0.999], help="SOAP: (beta1, beta2); the authors use 0.95 0.95")
 parser.add_argument('@amp_head', action='store_true', help="MIFNO_ND: learned per-receiver gain exp(g(x,y)) on the output")
 parser.add_argument('@aux_ramp_epochs', type=int, default=0, help="MIFNO_ND: ramp the w_trace/w_dt/w_stft weights linearly from 0 over this many epochs (training only)")
 parser.add_argument('@trace_floor', type=float, default=0.1, help="MIFNO_ND: per-trace scale floor, fraction of the sample mean |u|")
@@ -339,7 +340,7 @@ if __name__ == '__main__':
                                            'epochs':epochs,
                                            'learning rate':learning_rate,
                                            'loss weights (L1, L2)':loss_weights,
-                                           **{k: options[k] for k in ('optimizer', 'soap_precond_freq', 'w_bsp', 'w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
+                                           **{k: options[k] for k in ('optimizer', 'soap_precond_freq', 'soap_betas', 'w_bsp', 'w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
                                                                       'scheduler', 'warmup_epochs', 'lr_min_factor',
                                                                       'ema_decay', 'grad_clip')}
                            },
@@ -458,7 +459,7 @@ if __name__ == '__main__':
             from third_party.soap import SOAP
         except ImportError:
             from MIFNO.models.third_party.soap import SOAP
-        optimizer = SOAP(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999),
+        optimizer = SOAP(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=tuple(options['soap_betas']),
                          weight_decay=0., precondition_frequency=options['soap_precond_freq'])
     else:
         optimizer = optim.Adam(trainable_params, lr=learning_rate * (global_bs / reference_bs), betas=(0.9, 0.999))
