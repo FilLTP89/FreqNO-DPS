@@ -16,6 +16,9 @@
 # Resubmits itself while the latest checkpoint exists (training stops ~1.5 epoch before
 # the wall-time limit, see @walltime_hours).
 # Smoke test:  sbatch --qos=qos_gpu_h100-dev --time=00:30:00 --export=ALL,SMOKE=1 train_mifno_nd_h100.slurm
+# Same job on 4 x A100 80 GB (project yuw; same batch, so results compare directly; about 2x slower):
+#   sbatch -A yuw@a100 -C a100 --qos=qos_gpu_a100-t3 --cpus-per-task=32 --export=ALL train_mifno_nd_h100.slurm
+# Resubmits keep the account, GPU type, QoS and cores of the job that submits them.
 set -euo pipefail
 
 REPO=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS
@@ -34,8 +37,9 @@ EXTRA_ARGS=${EXTRA_ARGS:-}   # further train.py options (losses, augmentation, s
 MODEL=${MODEL:-MIFNO_ND}     # MIFNO_ND, or MIFNO (original, for the comparison of step 2)
 export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL
 
+case "${SLURM_JOB_PARTITION:-}" in gpu_p5*) GPU=a100 ;; *) GPU=h100 ;; esac
 module purge
-module load arch/h100
+module load arch/$GPU
 module load pytorch-gpu/py3/2.8.0
 export OMP_NUM_THREADS=8
 export PYTHONUNBUFFERED=1
@@ -73,13 +77,14 @@ RESTART=""
 if [ -f "$LATEST" ]; then RESTART="@restart_model $LATEST"; echo "Resuming from $LATEST"
 elif [ -n "$INIT" ]; then RESTART="@restart_model $INIT"; echo "Initialising from $INIT"; fi
 
+NW=$(( ${SLURM_CPUS_PER_TASK:-96} / 4 - 2 )); [ $NW -gt 12 ] && NW=12   # data-loader workers per GPU
 srun torchrun --standalone --nproc_per_node=4 train.py \
     @model_type $MODEL $MODEL_ARGS @nlayers $NLAYERS @branching_index 4 @dv $DV \
     @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
     @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
     @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \
     @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $LOGS/scale_stats.npz \
-    @num_workers 12 @walltime_hours $WALL \
+    @num_workers $NW @walltime_hours $WALL \
     @dir_data_train $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train \
     @dir_data_val $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val \
     @dir_logs $LOGS $EXTRA $EXTRA_ARGS $RESTART
@@ -87,5 +92,7 @@ srun torchrun --standalone --nproc_per_node=4 train.py \
 # Chain the next job while training is not finished
 if [ "$SMOKE" != "1" ] && [ -f "$LATEST" ]; then
     echo "Latest checkpoint still present: resubmitting"
-    sbatch --export=ALL --job-name=$SLURM_JOB_NAME $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
+    sbatch --account=$SLURM_JOB_ACCOUNT --constraint=$GPU --qos=${SLURM_JOB_QOS:-qos_gpu_${GPU}-t3} \
+        --cpus-per-task=$SLURM_CPUS_PER_TASK --export=ALL --job-name=$SLURM_JOB_NAME \
+        $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
 fi
