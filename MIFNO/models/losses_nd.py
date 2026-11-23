@@ -17,6 +17,17 @@ All tensors are (B, X, Y, T, 1), in dimensionless units u/U.
                                        Khodakarami et al. 2026, arXiv:2602.19265): RMS over (frequency x horizontal
                                        wavenumber) bins of log E_pred - log E_true, E = energy of the 3D FFT
                                        (receivers x, y and time) averaged in each bin. Phase-free, scale-free.
+      + w_corr  * cross-correlation regularisation of the surface snapshots (Genuist, Savin, Gatti & Clouteau
+                                       2025, arXiv:2505.24145, Eq. 21): || u'(tau) (x) u'(tau-lag) - same for the
+                                       prediction ||_F^2 over all receiver pairs and components, summed over tau and
+                                       divided by the same sum for the truth. centre='pair': u' = u - mean of the two
+                                       snapshots (as in the paper) -> snapshot increments; 'none': raw snapshots.
+      + w_causal* causal weighting along each trace (Wang, Sankaran & Perdikaris 2024, CMAME 421, 116813):
+                                       per-trace relative L1 in time chunks, chunk k weighted by
+                                       exp(-eps * mean error of the chunks before k) (no gradient through the
+                                       weights) -> the onset of each trace is fitted before what follows it.
+      + w_h1    * relative H1: mean of ||D(p - t)|| / ||D t|| (L2) for D = identity, d/dx, d/dy, d/dt
+                                       (finite differences over the receiver grid and time).
 """
 import torch.nn.functional as F
 import torch
@@ -118,12 +129,52 @@ def bsp_loss(p, t, dt_hat=0.1, floor=1e-4):
     return (torch.log(Ep + eps) - torch.log(Et + eps)).pow(2).mean(dim=1).sqrt().mean()
 
 
+def corr_loss(P, Tt, lag=1, centre='pair'):
+    ''' P, Tt: (B, X, Y, T, C). ||a (x) b - c (x) d||_F^2 = |a|^2|b|^2 + |c|^2|d|^2 - 2 (a.c)(b.d) (no N^2 tensor);
+    a, b: true snapshots at tau, tau - lag (flattened over receivers and components), c, d: predicted '''
+    B, T = Tt.shape[0], Tt.shape[3]
+    p = P.permute(0, 3, 1, 2, 4).reshape(B, T, -1)
+    t = Tt.permute(0, 3, 1, 2, 4).reshape(B, T, -1)
+    if centre == 'pair':        # u' = u - (u(tau) + u(tau - lag)) / 2: +/- half the increment
+        a = 0.5 * (t[:, lag:] - t[:, :-lag]); c = 0.5 * (p[:, lag:] - p[:, :-lag])
+        b, d = -a, -c
+    else:
+        a, b, c, d = t[:, lag:], t[:, :-lag], p[:, lag:], p[:, :-lag]
+    aa, bb, cc, dd = (a * a).sum(-1), (b * b).sum(-1), (c * c).sum(-1), (d * d).sum(-1)
+    D = aa * bb + cc * dd - 2 * (a * c).sum(-1) * (b * d).sum(-1)              # (B, T - lag), >= 0
+    return (D.sum(1) / (aa * bb).sum(1).clamp_min(1e-30)).mean()
+
+
+def causal_loss(p, t, chunks=32, eps=5., floor=0.1, scale=None):
+    ''' per-trace relative L1 (scale as rel_trace) in `chunks` time chunks, causal weights per trace '''
+    ref = _scale(t) if scale is None else _ext(scale, t)
+    sc = torch.maximum(t.abs().mean(dim=(3, 4), keepdim=True), floor * ref)
+    e = ((p - t).abs() / sc)[..., 0]                                             # (B, X, Y, T)
+    B, X, Y, T = e.shape
+    n = T // chunks
+    L = e[..., :chunks * n].reshape(B, X, Y, chunks, n).mean(-1)                  # (B, X, Y, K)
+    w = torch.exp(-eps * (torch.cumsum(L, -1) - L) / chunks).detach()
+    return (w * L).mean()
+
+
+def h1_loss(p, t):
+    e, u = (p - t)[..., 0], t[..., 0]                                             # (B, X, Y, T)
+    floor = 1e-2 * u.pow(2).sum(dim=(1, 2, 3)).sqrt() + 1e-12                     # a derivative of ~0 (uniform field)
+    out = 0.
+    for D in (lambda z: z, lambda z: z.diff(dim=1), lambda z: z.diff(dim=2), lambda z: z.diff(dim=3)):
+        num = D(e).pow(2).sum(dim=(1, 2, 3)).sqrt()
+        den = D(u).pow(2).sum(dim=(1, 2, 3)).sqrt() + floor
+        out = out + (num / den).mean()
+    return out / 4
+
+
 def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scales=None, w_env=0., env_win=16,
-              w_global=1., w_bsp=0., dt_hat=0.1):
+              w_global=1., w_bsp=0., dt_hat=0.1, w_corr=0., corr_lag=1, corr_centre='pair',
+              w_causal=0., causal_eps=5., causal_chunks=32, w_h1=0.):
     ''' pred, targ: tuples (E, N, Z). scales: optional (B, 3) per-sample, per-component amplitude used instead
     of the mean |targ| of the window (time-cropped training: a window that ends before the main arrivals
     must not get an enormous weight). Returns (total, dict of the four terms summed over components) '''
-    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0., 'bsp': 0.}
+    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0., 'bsp': 0., 'corr': 0., 'causal': 0., 'h1': 0.}
     for c, (p, t) in enumerate(zip(pred, targ)):
         sc = None if scales is None else scales[:, c]
         terms['global'] = terms['global'] + rel_global(p, t, sc)
@@ -137,8 +188,15 @@ def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scale
             terms['env'] = terms['env'] + env_loss(p, t, env_win)
         if w_bsp > 0:
             terms['bsp'] = terms['bsp'] + bsp_loss(p, t, dt_hat)
+        if w_causal > 0:
+            terms['causal'] = terms['causal'] + causal_loss(p, t, causal_chunks, causal_eps, trace_floor, sc)
+        if w_h1 > 0:
+            terms['h1'] = terms['h1'] + h1_loss(p, t)
+    if w_corr > 0:                  # all components together: the snapshot is the 3-component surface wavefield
+        terms['corr'] = corr_loss(torch.cat(pred, -1), torch.cat(targ, -1), corr_lag, corr_centre)
     total = (w_global * terms['global'] + w_trace * terms['trace'] + w_dt * terms['dt'] + w_stft * terms['stft']
-             + w_env * terms['env'] + w_bsp * terms['bsp'])
+             + w_env * terms['env'] + w_bsp * terms['bsp'] + w_corr * terms['corr'] + w_causal * terms['causal']
+             + w_h1 * terms['h1'])
     return total, terms
 
 

@@ -95,6 +95,13 @@ parser.add_argument('@w_env', type=float, default=0., help="MIFNO_ND: weight of 
 parser.add_argument('@env_win', type=int, default=16, help="MIFNO_ND: envelope window (samples)")
 parser.add_argument('@w_global', type=float, default=1., help="MIFNO_ND: weight of the global relative L1")
 parser.add_argument('@w_bsp', type=float, default=0., help="MIFNO_ND: weight of the log binned spectral power loss (losses_nd.bsp_loss)")
+parser.add_argument('@w_corr', type=float, default=0., help="MIFNO_ND: weight of the snapshot cross-correlation regularisation (losses_nd.corr_loss, arXiv:2505.24145)")
+parser.add_argument('@corr_lag', type=int, default=1, help="corr_loss: lag between the two snapshots (samples)")
+parser.add_argument('@corr_centre', type=str, default='pair', choices=['pair', 'none'], help="corr_loss: fluctuation = u - mean of the two snapshots ('pair', paper) or raw u ('none')")
+parser.add_argument('@w_causal', type=float, default=0., help="MIFNO_ND: weight of the causally weighted per-trace loss (losses_nd.causal_loss)")
+parser.add_argument('@causal_eps', type=float, default=5., help="causal_loss: causality parameter epsilon")
+parser.add_argument('@causal_chunks', type=int, default=32, help="causal_loss: number of time chunks")
+parser.add_argument('@w_h1', type=float, default=0., help="MIFNO_ND: weight of the relative H1 loss (losses_nd.h1_loss)")
 parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
 parser.add_argument('@optimizer', type=str, default='adam', choices=['adam', 'soap'], help="Adam, or SOAP (third_party/soap.py)")
 parser.add_argument('@soap_precond_freq', type=int, default=10, help="SOAP: preconditioner update frequency")
@@ -168,7 +175,7 @@ if __name__ == '__main__':
     is_nd = model_type == 'MIFNO_ND'
     # objective of losses_nd.py (extra loss terms, val selection on it): MIFNO_ND, or the original MIFNO when an
     # extra term is requested (same training recipe for both models)
-    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env', 'w_bsp'))
+    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env', 'w_bsp', 'w_corr', 'w_causal', 'w_h1'))
     c_ref = 1.0
     if is_nd:
         if options['scale_stats'] == '':
@@ -342,7 +349,7 @@ if __name__ == '__main__':
                                            'epochs':epochs,
                                            'learning rate':learning_rate,
                                            'loss weights (L1, L2)':loss_weights,
-                                           **{k: options[k] for k in ('optimizer', 'soap_precond_freq', 'soap_betas', 'w_bsp', 'w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
+                                           **{k: options[k] for k in ('optimizer', 'soap_precond_freq', 'soap_betas', 'w_corr', 'corr_lag', 'corr_centre', 'w_causal', 'causal_eps', 'causal_chunks', 'w_h1', 'w_bsp', 'w_env', 'env_win', 'w_global', 'w_trace', 'w_dt', 'w_stft', 'trace_floor', 'aux_ramp_epochs', 'augment',
                                                                       'scheduler', 'warmup_epochs', 'lr_min_factor',
                                                                       'ema_decay', 'grad_clip')}
                            },
@@ -559,7 +566,11 @@ if __name__ == '__main__':
                                               ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'],
                                               scales=run_batch.scales, w_env=ramp * options['w_env'],
                                               env_win=options['env_win'], w_global=options['w_global'],
-                                              w_bsp=ramp * options['w_bsp'], dt_hat=run_batch.dt_hat)
+                                              w_bsp=ramp * options['w_bsp'], dt_hat=run_batch.dt_hat,
+                                              w_corr=ramp * options['w_corr'], corr_lag=options['corr_lag'],
+                                              corr_centre=options['corr_centre'], w_causal=ramp * options['w_causal'],
+                                              causal_eps=options['causal_eps'], causal_chunks=options['causal_chunks'],
+                                              w_h1=ramp * options['w_h1'])
                 loss_rel = terms['global']
                 train_losses_objective.update(loss_train.item(), nb)
                 for kt, vt in terms.items():
@@ -628,7 +639,11 @@ if __name__ == '__main__':
                                            options['w_dt'], options['w_stft'], options['trace_floor'],
                                            scales=run_batch.scales, w_env=options['w_env'],
                                            env_win=options['env_win'], w_global=options['w_global'],
-                                           w_bsp=options['w_bsp'], dt_hat=run_batch.dt_hat)
+                                           w_bsp=options['w_bsp'], dt_hat=run_batch.dt_hat,
+                                           w_corr=options['w_corr'], corr_lag=options['corr_lag'],
+                                           corr_centre=options['corr_centre'], w_causal=options['w_causal'],
+                                           causal_eps=options['causal_eps'], causal_chunks=options['causal_chunks'],
+                                           w_h1=options['w_h1'])
                         val_losses_objective.update(lo.item(), nb)
                         val_bands.update((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds))
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)
