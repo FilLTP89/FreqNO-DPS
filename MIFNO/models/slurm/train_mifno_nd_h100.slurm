@@ -41,6 +41,10 @@ D3_TAIL=${D3_TAIL:-}; M3_TAIL=${M3_TAIL:-}      # last 4 layers (time axis): siz
 export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL
 
 case "${SLURM_JOB_PARTITION:-}" in gpu_p5*) GPU=a100 ;; *) GPU=h100 ;; esac
+# this job's QoS and time limit (resubmits keep them; the in-training stop follows the limit, e.g. 2 h dev chains)
+QOS_NOW=$(squeue -h -j $SLURM_JOB_ID -o %q 2>/dev/null); QOS_NOW=${QOS_NOW:-qos_gpu_${GPU}-t3}
+TLIM=$(squeue -h -j $SLURM_JOB_ID -o %l 2>/dev/null); TLIM=${TLIM:-20:00:00}
+TLH=$(echo "$TLIM" | awk -F'[-:]' '{n=NF; d=(n==4)?$1:0; h=(n>=3)?$(n-2):0; m=$(n-1); printf "%.3f", d*24+h+m/60}')
 module purge
 module load arch/$GPU
 module load pytorch-gpu/py3/2.8.0
@@ -67,7 +71,8 @@ if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
     EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke"; WALL=0.4
 else
-    EXTRA="@Ntrain $NTRAIN @Nval $NVAL @epochs $EPOCHS${TAG:+ @additional_name $TAG}"; WALL=19.5
+    EXTRA="@Ntrain $NTRAIN @Nval $NVAL @epochs $EPOCHS${TAG:+ @additional_name $TAG}"
+    WALL=$(awk -v t=$TLH 'BEGIN {printf "%.2f", (t >= 10) ? t - 0.5 : t - 0.12}')
 fi
 if [ "$MODEL" = "MIFNO" ]; then   # original model: HEMEWS-normalised inputs, distance/Vs trace normalisation
     SUFFIX="-normedtraces"; MODEL_ARGS="@normalize_traces"
@@ -96,7 +101,11 @@ srun torchrun --standalone --nproc_per_node=4 train.py \
 # Chain the next job while training is not finished
 if [ "$SMOKE" != "1" ] && [ -f "$LATEST" ]; then
     echo "Latest checkpoint still present: resubmitting"
-    sbatch --account=$SLURM_JOB_ACCOUNT --constraint=$GPU --qos=${SLURM_JOB_QOS:-qos_gpu_${GPU}-t3} \
-        --cpus-per-task=$SLURM_CPUS_PER_TASK --export=ALL --job-name=$SLURM_JOB_NAME \
-        $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm
+    # dev QoS allows 10 jobs per user (pending included): retry for a few minutes if the limit is hit
+    for try in 1 2 3 4 5 6 7 8; do
+        sbatch --account=$SLURM_JOB_ACCOUNT --constraint=$GPU --qos=$QOS_NOW --time=$TLIM \
+            --cpus-per-task=$SLURM_CPUS_PER_TASK --export=ALL --job-name=$SLURM_JOB_NAME \
+            $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm && break
+        sleep 45
+    done
 fi

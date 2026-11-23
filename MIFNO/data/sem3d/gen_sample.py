@@ -169,12 +169,15 @@ def main():
                          'with the layer means of material.input (split-field PMLs are unstable in heterogeneous media)')
     ap.add_argument('--pml-npow', type=int, default=None, help='override the PML profile exponent (mesher: 2)')
     ap.add_argument('--pml-apow', type=float, default=None, help='override the PML strength Apow (mesher: 10)')
+    ap.add_argument('--nsolids', type=int, default=None, help='relaxation mechanisms for attenuation (database: 3; 0 = elastic)')
     args = ap.parse_args()
     seed = 1_000_000 + args.row if args.seed is None else args.seed
     t0 = time.time(); timing = {}
 
     # constants of the run (shared module: the three v2 modules see these values)
     G.SIM_TIME = args.sim_time
+    if args.nsolids is not None:
+        G.NSOLIDS = args.nsolids
     G.OUT_NT = int(round(args.sim_time * G.OUT_FS))
     case = os.path.abspath(args.case)
     if os.path.exists(case):
@@ -266,7 +269,7 @@ def main():
                             fmax=args.fmax, row=args.row, rf_seed=seed, pipeline=args.pipeline,
                             sim_time=args.sim_time, pml_layers=args.pml_layers, build=args.build,
                             pml_material=args.pml_material, pml_npow=args.pml_npow or 2, pml_apow=args.pml_apow or 10.,
-                            t_start=G.OUTPUT_T0,
+                            t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS,
                             qc_ok=ok, qc_late_ratio=late_ratio, qc_finite=finite,
                             energy_per_s=w.astype(np.float64)))
         for k, v in timing.items():
