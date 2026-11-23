@@ -35,7 +35,10 @@ EPOCHS=${EPOCHS:-200}
 INIT=${INIT:-}               # optional state_dict to start from (fine-tuning); ignored when resuming
 EXTRA_ARGS=${EXTRA_ARGS:-}   # further train.py options (losses, augmentation, scheduler, EMA)
 MODEL=${MODEL:-MIFNO_ND}     # MIFNO_ND, or MIFNO (original, for the comparison of step 2)
-export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL
+NTRAIN=${NTRAIN:-27000}; NVAL=${NVAL:-2000}   # other datasets (SEM3D sets): sizes, folders, stored length
+TRAIN_DIR=${TRAIN_DIR:-}; VAL_DIR=${VAL_DIR:-}; T_OUT=${T_OUT:-320}
+D3_TAIL=${D3_TAIL:-}; M3_TAIL=${M3_TAIL:-}      # last 4 layers (time axis): sizes and modes
+export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL
 
 case "${SLURM_JOB_PARTITION:-}" in gpu_p5*) GPU=a100 ;; *) GPU=h100 ;; esac
 module purge
@@ -57,21 +60,21 @@ mkdir -p $LOGS/models $LOGS/loss
 NLAYERS=16
 LIST_D12="$(printf '32 %.0s' $(seq 16))"
 LIST_M12="$(printf '16 %.0s' $(seq 16))"
-LIST_D3="$(printf '32 %.0s' $(seq 12))64 128 256 320"
-LIST_M3="$(printf '16 %.0s' $(seq 12))16 32 $MT $MT"   # layer 14 sees 64 time samples: <= 33 modes
+LIST_D3="$(printf '32 %.0s' $(seq 12))${D3_TAIL:-64 128 256 320}"
+LIST_M3="$(printf '16 %.0s' $(seq 12))${M3_TAIL:-16 32 $MT $MT}"   # layer 14 sees 64 time samples: <= 33 modes
 
 if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
     EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke"; WALL=0.4
 else
-    EXTRA="@Ntrain 27000 @Nval 2000 @epochs $EPOCHS${TAG:+ @additional_name $TAG}"; WALL=19.5
+    EXTRA="@Ntrain $NTRAIN @Nval $NVAL @epochs $EPOCHS${TAG:+ @additional_name $TAG}"; WALL=19.5
 fi
 if [ "$MODEL" = "MIFNO" ]; then   # original model: HEMEWS-normalised inputs, distance/Vs trace normalisation
     SUFFIX="-normedtraces"; MODEL_ARGS="@normalize_traces"
 else
     SUFFIX="-nd-tf16-cf0-film"; MODEL_ARGS=""
 fi
-NAME="${MODEL}3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo 27000)-batchsize8-normedsource${SUFFIX}$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
+NAME="${MODEL}3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo $NTRAIN)-batchsize8-normedsource${SUFFIX}$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
 LATEST=$LOGS/models/latest-$NAME.pt
 RESTART=""
 if [ -f "$LATEST" ]; then RESTART="@restart_model $LATEST"; echo "Resuming from $LATEST"
@@ -85,8 +88,9 @@ srun torchrun --standalone --nproc_per_node=4 train.py \
     @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \
     @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $LOGS/scale_stats.npz \
     @num_workers $NW @walltime_hours $WALL \
-    @dir_data_train $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train \
-    @dir_data_val $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val \
+    @T_out $T_OUT \
+    @dir_data_train ${TRAIN_DIR:-$DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train} \
+    @dir_data_val ${VAL_DIR:-$DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val} \
     @dir_logs $LOGS $EXTRA $EXTRA_ARGS $RESTART
 
 # Chain the next job while training is not finished

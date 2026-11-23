@@ -123,6 +123,22 @@ def write_sharp(case, a, layers, n_mat, n_solid, pml_copy):
             f.write(f'material {n_solid + j} {{domain=solidpml; copy={copy};}};\n')
 
 
+def set_pml_profile(path, npow=None, apow=None):
+    """Rewrite npow / Apow of every PML line of material.input (after the '# PML properties' header)."""
+    lines = open(path).read().splitlines()
+    k = next(i for i, l in enumerate(lines) if l.strip().startswith('# PML properties'))
+    for i in range(k + 1, len(lines)):
+        f = lines[i].split()
+        if not f or lines[i].lstrip().startswith('#'):
+            continue
+        if npow is not None:
+            f[0] = str(int(npow))
+        if apow is not None:
+            f[1] = f'{apow:g}'
+        lines[i] = ' '.join(f)
+    open(path, 'w').write('\n'.join(lines) + '\n')
+
+
 def database_moment_tensor():
     """compute_moment_tensor of MIFNO/data/utils_data.py (the one used to format the database), loaded alone:
     that module needs torch at import time."""
@@ -151,6 +167,8 @@ def main():
     ap.add_argument('--pml-material', choices=['copy', 'mean'], default='copy',
                     help='copy: PML elements read the layer property files (database); mean: homogeneous PML\n'
                          'with the layer means of material.input (split-field PMLs are unstable in heterogeneous media)')
+    ap.add_argument('--pml-npow', type=int, default=None, help='override the PML profile exponent (mesher: 2)')
+    ap.add_argument('--pml-apow', type=float, default=None, help='override the PML strength Apow (mesher: 10)')
     args = ap.parse_args()
     seed = 1_000_000 + args.row if args.seed is None else args.seed
     t0 = time.time(); timing = {}
@@ -174,6 +192,8 @@ def main():
     W.write_input_spec(os.path.join(case, 'input.spec'), f'row{args.row}_{args.pipeline}', source, False, G.NGLL)
 
     sem(f'{args.build}/MESH/mesher < mesh.input && mkdir -p sem && mv mesh4spec* sem/', case, 'mesher.log')
+    if args.pml_npow is not None or args.pml_apow is not None:
+        set_pml_profile(os.path.join(case, 'material.input'), args.pml_npow, args.pml_apow)
     timing['mesh'] = time.time() - t0
 
     if args.rf_from:
@@ -245,7 +265,7 @@ def main():
         f.attrs.update(dict(Lx=G.XMAX - G.XMIN, Ly=G.YMAX - G.YMIN, Lz=G.ZMAX - G.ZMIN, dt=1.0 / G.OUT_FS,
                             fmax=args.fmax, row=args.row, rf_seed=seed, pipeline=args.pipeline,
                             sim_time=args.sim_time, pml_layers=args.pml_layers, build=args.build,
-                            pml_material=args.pml_material,
+                            pml_material=args.pml_material, pml_npow=args.pml_npow or 2, pml_apow=args.pml_apow or 10.,
                             t_start=G.OUTPUT_T0,
                             qc_ok=ok, qc_late_ratio=late_ratio, qc_finite=finite,
                             energy_per_s=w.astype(np.float64)))

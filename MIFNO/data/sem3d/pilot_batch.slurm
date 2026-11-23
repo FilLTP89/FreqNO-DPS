@@ -18,6 +18,6 @@ OUT=$SCRATCH/SEM3D_pilot
 for r in $ROWS; do
     extra=""; [ "$REUSE" = "1" ] && extra="--rf-from $EX/rf_$r"
     echo "== row $r"
-    python $D/gen_sample.py --build $WORK/build/openacc/release-2025-rf --pml-material mean --pml-layers 3 \
+    python $D/gen_sample.py --build $WORK/build/openacc/release-2025-rf --pml-material mean --pml-layers 3 ${PMLARGS:---pml-npow 1} \
         --row $r --pipeline rf --sim-time $SIMT $extra --case $JOBSCRATCH/c --out $OUT/${TAG}_$r.h5 || echo "   -> exit $?"
 done

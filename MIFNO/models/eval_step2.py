@@ -39,9 +39,11 @@ p.add_argument('--windows', type=int, nargs='+', default=[128, 192, 256, 320])
 p.add_argument('--steps', type=float, nargs='+', default=[0.5, 1, 2, 4])
 p.add_argument('--bs', type=int, default=16)
 p.add_argument('--out', default='step2.json')
+p.add_argument('--dt', type=float, default=0.02, help='time step of the stored traces (s); SEM3D sets: 0.01')
+p.add_argument('--crop_len', type=int, default=320, help="full window (stored samples) predicted by 'nd-crop' models")
 args = p.parse_args()
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-L, DT = 9600., 0.02
+L, DT = 9600., args.dt
 
 # ------------------------------------------------------------------ data (kept in memory)
 S = []
@@ -77,7 +79,7 @@ class ND:
 
     def __call__(self, batch, T_w=320, k=1):
         if self.crop:
-            return window(self.native(batch, 320, 1), T_w, k)
+            return window(self.native(batch, args.crop_len, 1), T_w, k)
         return self.native(batch, T_w, k)
 
     @torch.no_grad()
