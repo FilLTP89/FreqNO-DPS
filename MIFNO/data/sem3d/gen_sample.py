@@ -169,6 +169,8 @@ def main():
                          'with the layer means of material.input (split-field PMLs are unstable in heterogeneous media)')
     ap.add_argument('--pml-npow', type=int, default=None, help='override the PML profile exponent (mesher: 2)')
     ap.add_argument('--pml-apow', type=float, default=None, help='override the PML strength Apow (mesher: 10)')
+    ap.add_argument('--mpml', type=float, default=0.0,
+                    help='multi-axial PML coefficient (SEM3D mpml_atn_param; 0 = classic PML)')
     ap.add_argument('--nsolids', type=int, default=None, help='relaxation mechanisms for attenuation (database: 3; 0 = elastic)')
     args = ap.parse_args()
     seed = 1_000_000 + args.row if args.seed is None else args.seed
@@ -193,6 +195,9 @@ def main():
     W.write_sensors(os.path.join(case, 'sensors.txt'))
     shutil.copyfile(os.path.join(V2, G.SOURCE_FILE), os.path.join(case, G.SOURCE_FILE))
     W.write_input_spec(os.path.join(case, 'input.spec'), f'row{args.row}_{args.pipeline}', source, False, G.NGLL)
+    if args.mpml:
+        with open(os.path.join(case, 'input.spec'), 'a') as fs:
+            fs.write(f'mpml_atn_param = {args.mpml:g};\t# multi-axial PML (Meza-Fajardo & Papageorgiou 2008)\n')
 
     sem(f'{args.build}/MESH/mesher < mesh.input && mkdir -p sem && mv mesh4spec* sem/', case, 'mesher.log')
     if args.pml_npow is not None or args.pml_apow is not None:
@@ -269,7 +274,7 @@ def main():
                             fmax=args.fmax, row=args.row, rf_seed=seed, pipeline=args.pipeline,
                             sim_time=args.sim_time, pml_layers=args.pml_layers, build=args.build,
                             pml_material=args.pml_material, pml_npow=args.pml_npow or 2, pml_apow=args.pml_apow or 10.,
-                            t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS,
+                            t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS, mpml=args.mpml,
                             qc_ok=ok, qc_late_ratio=late_ratio, qc_finite=finite,
                             energy_per_s=w.astype(np.float64)))
         for k, v in timing.items():
