@@ -9,7 +9,7 @@
 # reference window t_hat_ref = 64 periods = 12.8 s,
 # as 40 modes over 6.4 s in run 3).
 set -euo pipefail
-S=$SCRATCH/SEM3D_T1280
+S=$SCRATCH/SEM3D_T1280; TRAIN_DIR=${TRAIN_DIR:-$S/train}; VAL_DIR=${VAL_DIR:-$S/val}
 QOS=${QOS:-qos_gpu_h100-dev}; TIME=${TIME:-02:00:00}; ACCOUNT=${ACCOUNT:-odr@h100}; GPU=${GPU:-h100}; CPUS=${CPUS:-96}
 EPOCHS=${EPOCHS:-120}; NTRAIN=${NTRAIN:-10000}; NVAL=${NVAL:-1000}
 BASE="@t_hat_ref 64 @grad_ckpt @w_trace 0.5 @w_dt 0.5 @w_stft 0.25 @aux_ramp_epochs 20 @augment @scheduler cosine @warmup_epochs 3 @ema_decay 0.999"
@@ -28,6 +28,6 @@ for run in "$@"; do
     tag="-s1280-${run//_/-}"; n=$NTRAIN; nv=$NVAL; ep=$EPOCHS; t=$TIME
     if [ -n "${SMOKE_N:-}" ]; then tag="$tag-smoke"; n=$SMOKE_N; nv=$((SMOKE_N / 4)); ep=2; t=00:40:00; fi
     sbatch --account=$ACCOUNT --constraint=$GPU --qos=$QOS --time=$t --cpus-per-task=$CPUS --job-name=ts_$run \
-        --export=ALL,MODEL=MIFNO_ND,DV=32,LR=0.0016,CLIP=10,EPOCHS=$ep,NTRAIN=$n,NVAL=$nv,T_OUT=1280,TRAIN_DIR=$S/train,VAL_DIR=$S/val,D3_TAIL="128 256 512 640",M3_TAIL="16 64 80 80",TAG=$tag,INIT=,EXTRA_ARGS="$BASE ${X[$run]}" \
+        --export=ALL,MODEL=MIFNO_ND,DV=32,LR=0.0016,CLIP=10,EPOCHS=$ep,NTRAIN=$n,NVAL=$nv,T_OUT=1280,TRAIN_DIR=$TRAIN_DIR,VAL_DIR=$VAL_DIR,D3_TAIL="128 256 512 640",M3_TAIL="16 64 80 80",TAG=$tag,INIT=,EXTRA_ARGS="$BASE ${X[$run]}" \
         $(dirname "$0")/train_mifno_nd_h100.slurm
 done
