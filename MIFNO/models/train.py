@@ -119,6 +119,7 @@ parser.add_argument('@time_crop_lengths', type=int, nargs='*', default=[], help=
 parser.add_argument('@time_decim', type=int, nargs='*', default=[1], help="MIFNO_ND: time decimation factors drawn per batch (dt_hat is multiplied accordingly)")
 parser.add_argument('@val_T_w', type=int, default=0, help="MIFNO_ND: validation window length (0 = full)")
 parser.add_argument('@val_decim', type=int, default=1, help="MIFNO_ND: validation decimation factor")
+parser.add_argument('@t_hat_ref', type=float, default=T_HAT_REF, help="MIFNO_ND: reference window in periods of fmax (HEMEWS 6.4 s x 5 Hz = 32); time features, duration conditioning and physical time modes are relative to it")
 parser.add_argument('@cond_duration', action='store_true', help="MIFNO_ND: append the window length (in periods) to the conditioning")
 parser.add_argument('@time_modes_physical', action='store_true', help="MIFNO_ND: time-axis spectral weights indexed by physical frequency (number of time modes follows the window length)")
 parser.add_argument('@time_norm', type=str, default='ref', choices=['ref', 'window'], help="MIFNO_ND: time index at Q = absolute time in periods ('ref') or fraction of the output window t/duration ('window')")
@@ -291,7 +292,7 @@ if __name__ == '__main__':
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
                             time_features=not options['no_time_features'], time_norm=options['time_norm'],
                             amp_head=options['amp_head'], hfs_patch=options['hfs_patch'],
-                            time_modes_physical=options['time_modes_physical'])
+                            time_modes_physical=options['time_modes_physical'], t_hat_ref=options['t_hat_ref'])
         model.grad_ckpt = options['grad_ckpt']
 
     if model_type == 'FFNO':
@@ -347,7 +348,7 @@ if __name__ == '__main__':
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
-                           'scaling':{'c_ref':c_ref, 'n_lambda_ref':N_LAMBDA_REF, 't_hat_ref':T_HAT_REF,
+                           'scaling':{'c_ref':c_ref, 'n_lambda_ref':N_LAMBDA_REF, 't_hat_ref':options['t_hat_ref'],
                                       'U':'c_ref M0 fmax / (rho Vs_src^1.5 V0^1.5 R)', 'a_in':'log(Vs/V0)'} if is_nd else None,
                            
                            'optimization':{'weight decay':weight_decay,

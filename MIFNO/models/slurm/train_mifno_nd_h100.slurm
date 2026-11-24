@@ -51,6 +51,7 @@ module load pytorch-gpu/py3/2.8.0
 export OMP_NUM_THREADS=8
 export PYTHONUNBUFFERED=1
 export TORCH_NCCL_ASYNC_ERROR_HANDLING=1
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 # mifno_model.py imports MIFNO.models.*, so the repo root must be importable
 export PYTHONPATH=$REPO${PYTHONPATH:+:$PYTHONPATH}
