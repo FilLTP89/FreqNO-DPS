@@ -19,7 +19,7 @@ import numpy as np
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src'); ap.add_argument('dst')
-    ap.add_argument('--t0', type=float, default=0.0, help='start of the view after the first stored sample (s)')
+    ap.add_argument('--t0', type=float, default=0.0, help='start of the view after the first stored sample (s); < 0 pads zeros')
     ap.add_argument('--duration', type=float, default=6.4)
     ap.add_argument('--decim', type=int, default=2)
     ap.add_argument('--n', type=int, default=None)
@@ -34,7 +34,9 @@ def main():
                 continue
             dt = float(f.attrs['dt'])
             i0 = int(round(a.t0 / dt)); nt = int(round(a.duration / (dt * a.decim)))
-            u = {c: f[c][:, :, i0::a.decim][:, :, :nt] for c in ('uE', 'uN', 'uZ')}
+            pad = max(0, -i0)    # t0 < 0: the view starts before the first stored sample (zeros: before any arrival)
+            u = {c: np.pad(f[c][:], ((0, 0), (0, 0), (pad, 0)))[:, :, max(i0, 0)::a.decim][:, :, :nt]
+                 for c in ('uE', 'uN', 'uZ')}
             if u['uE'].shape[-1] < nt:
                 raise SystemExit(f'{name}: only {u["uE"].shape[-1]} samples for a {a.duration} s view')
             with h5py.File(os.path.join(a.dst, name), 'w') as g:
