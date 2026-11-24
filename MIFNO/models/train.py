@@ -188,7 +188,10 @@ if __name__ == '__main__':
                                                   S_out=S_out, N=Ntrain, c_ref=c_ref, augment=options['augment'])
         val_data = GeologyTracesSourceDatasetND(options['dir_data_val'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
                                                 S_out=S_out, N=Nval, c_ref=c_ref)
+        with h5py.File(val_data.all_files[0], 'r') as _f:
+            data_dt = float(_f.attrs.get('dt', 0.02))     # stored time step (HEMEWS 0.02 s, new SEM3D sets 0.01 s)
     else:
+        data_dt = 0.02
         train_data = GeologyTracesSourceDataset(options['dir_data_train'], S_in=S_in, S_in_z=S_in_z,
                                               S_out=S_out, T_out=T_out,
                                               transform_a='normal', N=Ntrain, orientation=source_orientation, 
@@ -632,7 +635,7 @@ if __name__ == '__main__':
                 val_losses_absolute = RunningAverage()
                 val_losses_physical = RunningAverage()
                 val_losses_objective = RunningAverage()
-                val_bands = BandStats(dt=0.02 * options['downsample_k'] * options['val_decim'])
+                val_bands = BandStats(dt=data_dt * options['downsample_k'] * options['val_decim'])
 
                 for _ in val_loader:
                     # validation on rank 0 only: bypass the DDP wrapper so no collective is issued
