@@ -9,6 +9,7 @@ import h5py
 import json
 import argparse
 import math
+import contextlib
 
 
 from utils_models import get_batch_size, loss_criterion, RunningAverage, EarlyStopper
@@ -125,6 +126,7 @@ parser.add_argument('@time_modes_physical', action='store_true', help="MIFNO_ND:
 parser.add_argument('@time_norm', type=str, default='ref', choices=['ref', 'window'], help="MIFNO_ND: time index at Q = absolute time in periods ('ref') or fraction of the output window t/duration ('window')")
 parser.add_argument('@no_time_features', action='store_true', help="MIFNO_ND: no explicit time index at the Q heads (ablation)")
 parser.add_argument('@walltime_hours', type=float, default=0., help="Stop cleanly (keeping the latest checkpoint) before this many hours; 0 = no limit")
+parser.add_argument('@accum_steps', type=int, default=1, help="micro-batches per optimizer step (gradient accumulation): 1 GPU x 4 steps = 4 GPUs x 1 step, same global batch and learning rate")
 options = parser.parse_args().__dict__
 t_start = timeit.default_timer()
 
@@ -468,7 +470,8 @@ if __name__ == '__main__':
 
     
     ### OPTIMIZER
-    global_bs = batch_size * world_size
+    accum = max(options['accum_steps'], 1)
+    global_bs = batch_size * world_size * accum
     reference_bs = 128
     if options['optimizer'] == 'soap':   # same learning rate as Adam; Adam-like betas; no extra weight decay
         try:
@@ -556,8 +559,10 @@ if __name__ == '__main__':
         else:
             pbar = train_loader
         
-        # training
-        for _ in pbar:
+        # training (accum micro-batches per optimizer step; the last group of the epoch may be smaller)
+        n_batches = len(train_loader)
+        optimizer.zero_grad()
+        for it, _ in enumerate(pbar):
             (outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), nb, _U = run_batch(_)
 
             loss_rel = loss_criterion((outE, outN, outZ),
@@ -587,9 +592,12 @@ if __name__ == '__main__':
             train_losses_absolute.update(loss_abs.item(), nb)
             
             # compute gradients and update parameters
-            optimizer.zero_grad()
-
-            loss_train.backward()
+            g_size = accum if it // accum < n_batches // accum else n_batches % accum
+            sync = (it + 1) % accum == 0 or it + 1 == n_batches
+            with (contextlib.nullcontext() if sync else model.no_sync()):
+                (loss_train / g_size).backward()
+            if not sync:
+                continue
             # gradients are all-reduced by DDP, so every rank sees the same norm and skips the same steps
 
             gnorm = torch.nn.utils.clip_grad_norm_(trainable_params,
@@ -602,6 +610,7 @@ if __name__ == '__main__':
                         torch._foreach_add_(ema_params, [q.detach() for q in live_params], alpha=1 - options['ema_decay'])
             else:
                 n_skipped += 1
+            optimizer.zero_grad()
             max_gnorm = max(max_gnorm, float(gnorm) if torch.isfinite(gnorm) else float('inf'))
             if torch.isfinite(gnorm):
                 gnorms.append(float(gnorm))

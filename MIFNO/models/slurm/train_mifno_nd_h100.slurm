@@ -39,6 +39,9 @@ NTRAIN=${NTRAIN:-27000}; NVAL=${NVAL:-2000}   # other datasets (SEM3D sets): siz
 TRAIN_DIR=${TRAIN_DIR:-}; VAL_DIR=${VAL_DIR:-}; T_OUT=${T_OUT:-320}
 D3_TAIL=${D3_TAIL:-}; M3_TAIL=${M3_TAIL:-}      # last 4 layers (time axis): sizes and modes
 export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL
+# GPUs of this job (sbatch --gres=gpu:N, kept by resubmits). Fewer than 4 GPUs: gradient accumulation keeps the
+# global batch of 4 x 8 samples (same learning rate and schedule), so a chain may change shape between jobs.
+NGPU=${SLURM_GPUS_ON_NODE:-4}; ACCUM=$(( 4 / NGPU > 1 ? 4 / NGPU : 1 ))
 
 case "${SLURM_JOB_PARTITION:-}" in gpu_p5*) GPU=a100 ;; *) GPU=h100 ;; esac
 # this job's QoS and time limit (resubmits keep them; the in-training stop follows the limit, e.g. 2 h dev chains)
@@ -86,14 +89,14 @@ RESTART=""
 if [ -f "$LATEST" ]; then RESTART="@restart_model $LATEST"; echo "Resuming from $LATEST"
 elif [ -n "$INIT" ]; then RESTART="@restart_model $INIT"; echo "Initialising from $INIT"; fi
 
-NW=$(( ${SLURM_CPUS_PER_TASK:-96} / 4 - 2 )); [ $NW -gt 12 ] && NW=12   # data-loader workers per GPU
-srun torchrun --standalone --nproc_per_node=4 train.py \
+NW=$(( ${SLURM_CPUS_PER_TASK:-96} / NGPU - 2 )); [ $NW -gt 12 ] && NW=12   # data-loader workers per GPU
+srun torchrun --standalone --nproc_per_node=$NGPU train.py \
     @model_type $MODEL $MODEL_ARGS @nlayers $NLAYERS @branching_index 4 @dv $DV \
     @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
     @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
     @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \
     @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $LOGS/scale_stats.npz \
-    @num_workers $NW @walltime_hours $WALL \
+    @num_workers $NW @walltime_hours $WALL @accum_steps $ACCUM \
     @T_out $T_OUT \
     @dir_data_train ${TRAIN_DIR:-$DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train} \
     @dir_data_val ${VAL_DIR:-$DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val} \
@@ -105,7 +108,7 @@ if [ "$SMOKE" != "1" ] && [ -f "$LATEST" ]; then
     # dev QoS allows 10 jobs per user (pending included): retry for a few minutes if the limit is hit
     for try in 1 2 3 4 5 6 7 8; do
         sbatch --account=$SLURM_JOB_ACCOUNT --constraint=$GPU --qos=$QOS_NOW --time=$TLIM \
-            --cpus-per-task=$SLURM_CPUS_PER_TASK --export=ALL --job-name=$SLURM_JOB_NAME \
+            --gres=gpu:$NGPU --cpus-per-task=$SLURM_CPUS_PER_TASK ${RESUB_EXTRA:-} --export=ALL --job-name=$SLURM_JOB_NAME \
             $REPO/MIFNO/models/slurm/train_mifno_nd_h100.slurm && break
         sleep 45
     done

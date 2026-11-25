@@ -27,7 +27,7 @@ for run in "$@"; do
     [ -n "${X[$run]:-}" ] || { echo "unknown run $run"; exit 1; }
     tag="-s1280-${run//_/-}"; n=$NTRAIN; nv=$NVAL; ep=$EPOCHS; t=$TIME
     if [ -n "${SMOKE_N:-}" ]; then tag="$tag-smoke"; n=$SMOKE_N; nv=$((SMOKE_N / 4)); ep=2; t=00:40:00; fi
-    sbatch --account=$ACCOUNT --constraint=$GPU --qos=$QOS --time=$t --cpus-per-task=$CPUS --job-name=ts_$run \
+    sbatch --account=$ACCOUNT --constraint=$GPU --qos=$QOS --time=$t --gres=gpu:${NGPUS:-4} --cpus-per-task=$CPUS --job-name=ts_$run \
         --export=ALL,MODEL=MIFNO_ND,DV=32,LR=0.0016,CLIP=10,EPOCHS=$ep,NTRAIN=$n,NVAL=$nv,T_OUT=1280,TRAIN_DIR=$TRAIN_DIR,VAL_DIR=$VAL_DIR,D3_TAIL="128 256 512 640",M3_TAIL="16 64 80 80",TAG=$tag,INIT=,EXTRA_ARGS="$BASE ${X[$run]}" \
         $(dirname "$0")/train_mifno_nd_h100.slurm
 done

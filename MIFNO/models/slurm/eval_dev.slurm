@@ -14,7 +14,7 @@
 # Evaluation / diagnostics on one H100. The commands to run come in $EVAL_CMD (exported at sbatch time).
 set -euo pipefail
 REPO=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS
-module purge; module load arch/h100 pytorch-gpu/py3/2.8.0
+module purge; module load ${ARCH_MOD-arch/h100} pytorch-gpu/py3/2.8.0   # ARCH_MOD= (empty) on A100
 export PYTHONPATH=$REPO${PYTHONPATH:+:$PYTHONPATH} PYTHONUNBUFFERED=1
 cd $REPO/MIFNO/models
 eval "$EVAL_CMD"
