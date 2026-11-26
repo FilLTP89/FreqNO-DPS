@@ -21,6 +21,19 @@ from scaling import to_physical, COND_DIM, N_LAMBDA_REF, T_HAT_REF
 from torch.utils.data import default_collate
 
 
+def save_atomic(obj, path):
+    ''' torch.save to a temporary file, then rename: a full disk or a killed job never leaves a truncated file
+    in place of the previous checkpoint '''
+    tmp = path + '.tmp'
+    try:
+        torch.save(obj, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
 class TimeCrop:
     ''' collate: one window length and one decimation factor per batch (same output length within a batch).
     Traces are cut to [0, T_w) and decimated by k; dt_hat is multiplied by k. Exact: HEMEWS traces are
@@ -508,11 +521,21 @@ if __name__ == '__main__':
  
     early_stopper = EarlyStopper(patience=patience, min_delta=0.0001)
  
-    if restore_optim is not None:
+    if restore_optim is not None and restore_optim.get('optimizer') is not None:
         optimizer.load_state_dict(restore_optim['optimizer'])
         lr_scheduler.load_state_dict(restore_optim['scheduler'])
         if verbose:
             print(f"Optimizer and scheduler restored from checkpoint")
+    elif restore_optim is not None:
+        # checkpoint rebuilt from a best model (rebuild_checkpoint.py): fresh Adam moments, schedule fast-forwarded
+        if options['scheduler'] == 'cosine':
+            for _ in range(start_epoch):
+                lr_scheduler.step()
+        elif train_history.get('lr'):
+            for g in optimizer.param_groups:
+                g['lr'] = train_history['lr'][-1]
+        if verbose:
+            print(f"Rebuilt checkpoint: fresh optimizer state, lr = {optimizer.param_groups[0]['lr']:.3e} at epoch {start_epoch}")
     
     def run_batch(batch, net=None):
         net = model if net is None else net
@@ -703,10 +726,10 @@ if __name__ == '__main__':
             # save the model (EMA weights when enabled)
             if sel < best_loss:
                 best_loss = sel
-                torch.save(val_net.state_dict(), f'{dir_logs}models/bestmodel-{name_config}-epochs{epochs}.pt')
+                save_atomic(val_net.state_dict(), f'{dir_logs}models/bestmodel-{name_config}-epochs{epochs}.pt')
  
-            # save resumable checkpoint every epoch
-            torch.save({
+            # save resumable checkpoint every epoch (atomic: a failed write keeps the previous checkpoint)
+            save_atomic({
                 'epoch': ep,
                 'model': model.module.state_dict(),
                 'ema': ema_model.state_dict() if ema_model is not None else None,
