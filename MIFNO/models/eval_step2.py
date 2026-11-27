@@ -96,20 +96,30 @@ class ND:
         return torch.stack([o[..., 0] for o in out], 1).cpu().numpy() * np.array(Us)[:, None, None, None, None]
 
 
+def scalar_moment(M):
+    ''' M0 = sqrt(sum_ij M_ij^2 / 2) for (Mxx, Myy, Mzz, Mxy, Mxz, Myz); every HEMEWS-3D event has M0 = 1 '''
+    return float(np.sqrt((M[0] ** 2 + M[1] ** 2 + M[2] ** 2 + 2 * (M[3] ** 2 + M[4] ** 2 + M[5] ** 2)) / 2))
+
+
 class Vanilla:
-    def __init__(self, ckpt, arch):
+    ''' m0_rescale ('vanilla-m0'): the moment tensor is brought back to the training magnitude (M0 = 1) before the
+    network and the output is multiplied by the event's M0, i.e. u(M) = M0 * net(M / M0) (linearity in the source) '''
+    def __init__(self, ckpt, arch, m0_rescale=False):
         self.m, self.data = load_vanilla(ckpt, arch, dev)
+        self.m0_rescale = m0_rescale
 
     @torch.no_grad()
     def __call__(self, batch, T_w=320, k=1):
-        xs, ss, ns = [], [], []
+        xs, ss, ns, gs = [], [], [], []
         for b in batch:
+            g = scalar_moment(b['M']) if self.m0_rescale else 1.
             xs.append(((b['a'] - A_MEAN) / (4 * A_STD + 1e-6))[..., None])
-            ss.append(np.concatenate([b['s'] / np.array([L, L, -L]), b['M']])[None])
+            ss.append(np.concatenate([b['s'] / np.array([L, L, -L]), b['M'] / g])[None])
             ns.append(norm_constant_distance_Vs(b['s'], b['a']) if self.data['normalize traces'] else 1.)
+            gs.append(g)
         t = lambda v: torch.as_tensor(np.array(v), dtype=torch.float32, device=dev)
         out = self.m(t(xs), t(ss))
-        u = torch.stack([o[..., 0] for o in out], 1).cpu().numpy() / np.array(ns)[:, None, None, None, None]
+        u = torch.stack([o[..., 0] for o in out], 1).cpu().numpy() * (np.array(gs) / np.array(ns))[:, None, None, None, None]
         return window(u, T_w, k)
 
 
@@ -118,7 +128,8 @@ for spec in args.model:
     kind, rest = spec.split(':', 1)
     label, paths = rest.split('=', 1)
     ckpt, arch = paths.split(',')
-    models[label] = Vanilla(ckpt, arch) if kind == 'vanilla' else ND(ckpt, arch, crop=(kind == 'nd-crop'))
+    models[label] = (Vanilla(ckpt, arch, m0_rescale=(kind == 'vanilla-m0')) if kind.startswith('vanilla')
+                     else ND(ckpt, arch, crop=(kind == 'nd-crop')))
     print('loaded', label, kind, flush=True)
 
 
