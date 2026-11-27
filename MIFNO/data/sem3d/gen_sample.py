@@ -172,6 +172,10 @@ def main():
     ap.add_argument('--mpml', type=float, default=0.0,
                     help='multi-axial PML coefficient (SEM3D mpml_atn_param; 0 = classic PML)')
     ap.add_argument('--nsolids', type=int, default=None, help='relaxation mechanisms for attenuation (database: 3; 0 = elastic)')
+    ap.add_argument('--stf', default=None, help='source time function file (two columns: t [s], s(t), onset at\n'
+                    'OUTPUT_T0); default: the database ramp.txt (5-95 %% rise 0.56 s)')
+    ap.add_argument('--ngll', type=int, default=G.NGLL, help='GLL points per element and direction (database: 5;\n'
+                    '7 needs a build with OPT_MAX_GLL >= 7, e.g. release-2025-rf-gll7)')
     args = ap.parse_args()
     seed = 1_000_000 + args.row if args.seed is None else args.seed
     t0 = time.time(); timing = {}
@@ -193,8 +197,8 @@ def main():
     W.write_mesh_input(os.path.join(case, 'mesh.input'), 1)
     W.write_random_spec(os.path.join(case, 'random.spec'), layers, seed)
     W.write_sensors(os.path.join(case, 'sensors.txt'))
-    shutil.copyfile(os.path.join(V2, G.SOURCE_FILE), os.path.join(case, G.SOURCE_FILE))
-    W.write_input_spec(os.path.join(case, 'input.spec'), f'row{args.row}_{args.pipeline}', source, False, G.NGLL)
+    shutil.copyfile(args.stf or os.path.join(V2, G.SOURCE_FILE), os.path.join(case, G.SOURCE_FILE))
+    W.write_input_spec(os.path.join(case, 'input.spec'), f'row{args.row}_{args.pipeline}', source, False, args.ngll)
     if args.mpml:
         with open(os.path.join(case, 'input.spec'), 'a') as fs:
             fs.write(f'mpml_atn_param = {args.mpml:g};\t# multi-axial PML (Meza-Fajardo & Papageorgiou 2008)\n')
@@ -274,7 +278,8 @@ def main():
                             fmax=args.fmax, row=args.row, rf_seed=seed, pipeline=args.pipeline,
                             sim_time=args.sim_time, pml_layers=args.pml_layers, build=args.build,
                             pml_material=args.pml_material, pml_npow=args.pml_npow or 2, pml_apow=args.pml_apow or 10.,
-                            t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS, mpml=args.mpml,
+                            t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS, mpml=args.mpml, ngll=args.ngll,
+                            stf=os.path.basename(args.stf) if args.stf else G.SOURCE_FILE,
                             qc_ok=ok, qc_late_ratio=late_ratio, qc_finite=finite,
                             energy_per_s=w.astype(np.float64)))
         for k, v in timing.items():
