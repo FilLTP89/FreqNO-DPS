@@ -142,20 +142,25 @@ def curves_fig(T, mode):
 def moment_summary_fig(T, mode):
     B = json.load(open(f'{LOSS}/step2_phaseB_dv32_moment_time.json'))['moment']
     A = json.load(open(f'{LOSS}/step2_phaseA_moment_time.json'))['moment']
-    ser = [('ND dv32', B['run3_dv32'], 0, 'o'), ('vanilla dv32', B['vanilla_dv32'], 1, 's'),
-           ('ND dv16', A['run2'], 2, 'o'), ('vanilla dv16', B['vanilla_r2'], 3, 's')]
+    R = json.load(open(f'{LOSS}/step2_vanilla_m0_rescale.json'))['moment']
+    ser = [('ND dv32', B['run3_dv32'], 0, 'o', '-'), ('vanilla dv32', B['vanilla_dv32'], 1, 's', '-'),
+           ('vanilla dv32, input rescaled to M0 = 1', R['vanilla_dv32_rescaled'], 1, '^', '--'),
+           ('ND dv16', A['run2'], 2, 'o', '-'), ('vanilla dv16', B['vanilla_r2'], 3, 's', '-')]
     al = [0.01, 0.1, 1, 10, 100]
     fig, axs = plt.subplots(1, 2, figsize=(10, 3.6))
-    for lab, R, si, mk in ser:
-        y1 = [R[f'scale {a:g}']['rel_L1'] for a in al]
-        y2 = [10 ** R[f'scale {a:g}']['log10_pgv_ratio_median'] for a in al]
-        kw = dict(color=T['s'][si], lw=1.6, marker=mk, ms=6, mec=T['surf'], mew=1.2, label=lab)
+    for lab, Rm, si, mk, ls in ser:
+        y1 = [Rm[f'scale {a:g}']['rel_L1'] for a in al]
+        y2 = [10 ** Rm[f'scale {a:g}']['log10_pgv_ratio_median'] for a in al]
+        kw = dict(color=T['s'][si], lw=1.6, ls=ls, marker=mk, ms=6, mec=T['surf'], mew=1.2, label=lab)
         axs[0].plot(al, y1, **kw); axs[1].plot(al, y2, **kw)
     for ax in axs:
         ax.set_xscale('log'); ax.set_xlabel('M0 / M0 of the test event (traces scaled by the same factor)')
         ax.set_xticks(al); ax.set_xticklabels(['0.01', '0.1', '1', '10', '100'])
         ax.axvline(1, color=T['ink2'], lw=0.8, ls=':')
     axs[0].set_yscale('log'); axs[0].set_ylabel('relative L1 (300 test events)')
+    axs[0].annotate('ND dv32 (1.574) and rescaled\nvanilla dv32 (1.588) overlap', xy=(100, 1.6), xycoords='data',
+                    xytext=(0.97, 0.55), textcoords='axes fraction', ha='right', va='bottom', fontsize=7.5, color=T['ink2'],
+                    arrowprops=dict(arrowstyle='->', color=T['ink2'], lw=0.8))
     axs[0].set_yticks([1.5, 2, 3, 5, 10, 20, 30]); axs[0].set_yticklabels(['1.5', '2', '3', '5', '10', '20', '30'])
     axs[0].minorticks_off()
     axs[0].set_title('Error vs moment magnitude', loc='left')
