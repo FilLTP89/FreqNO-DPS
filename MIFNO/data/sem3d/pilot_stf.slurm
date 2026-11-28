@@ -16,7 +16,7 @@ module purge; module load pytorch-gpu/py3/2.8.0
 D=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/data/sem3d
 OUT=$SCRATCH/SEM3D_pilot_stf
 for r in $ROWS; do
-    python $D/gen_sample.py --build ${BUILD:-$WORK/build/openacc/release-2025-rf} --row $r --pipeline rf --sim-time 12.8 \
+    python $D/gen_sample.py --build ${BUILD:-$WORK/build/openacc/release-2025-rf} --row $r --pipeline rf --sim-time ${SIMT:-12.8} \
         --pml-layers 3 --nsolids 0 --mpml 0.1 --stf $STF --ngll $NGLL --case $JOBSCRATCH/c --out $OUT/${TAG}_$r.h5 \
         || echo "row $r -> exit $?"
 done

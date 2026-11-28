@@ -157,6 +157,9 @@ def main():
     ap.add_argument('--seed', type=int, default=None, help='randomField seedStart (default 1_000_000 + row)')
     ap.add_argument('--pipeline', choices=['rf', 'det', 'sharp'], default='rf')
     ap.add_argument('--sim-time', type=float, default=12.8, help='output duration (s), from t = 0')
+    ap.add_argument('--margin', type=float, default=1.0,
+                    help='extra simulated time (s) after the output window, cut after the low-pass filter: the record end\n'
+                         'otherwise carries an edge artefact (last samples ramp up; 0 = former behaviour)')
     ap.add_argument('--pml-layers', type=int, default=G.PML_LAYERS)
     ap.add_argument('--build', default=f'{WORK}/build/openacc/release-2025-rf')
     ap.add_argument('--case', required=True, help='work directory (created, deleted unless --keep)')
@@ -181,10 +184,11 @@ def main():
     t0 = time.time(); timing = {}
 
     # constants of the run (shared module: the three v2 modules see these values)
-    G.SIM_TIME = args.sim_time
+    G.SIM_TIME = args.sim_time + args.margin          # simulated; the stored window is the first sim_time seconds
     if args.nsolids is not None:
         G.NSOLIDS = args.nsolids
-    G.OUT_NT = int(round(args.sim_time * G.OUT_FS))
+    G.OUT_NT = int(round((args.sim_time + args.margin) * G.OUT_FS))
+    n_keep = int(round(args.sim_time * G.OUT_FS))
     case = os.path.abspath(args.case)
     if os.path.exists(case):
         shutil.rmtree(case)
@@ -250,7 +254,7 @@ def main():
     T.main()
     b, a_f = butter(4, args.fmax / (0.5 * G.OUT_FS), btype='low')
     with h5py.File(raw, 'r') as f:
-        u = {c: filtfilt(b, a_f, f[c][:].astype(np.float64), axis=-1).astype(np.float32) for c in ('uE', 'uN', 'uZ')}
+        u = {c: filtfilt(b, a_f, f[c][:].astype(np.float64), axis=-1)[..., :n_keep].astype(np.float32) for c in ('uE', 'uN', 'uZ')}
 
     # quality: finite, and no late growth (classic-PML instability)
     e = sum((v.astype(np.float64) ** 2).sum(axis=(0, 1)) for v in u.values())
@@ -276,7 +280,7 @@ def main():
             f.create_dataset(c, data=v)
         f.attrs.update(dict(Lx=G.XMAX - G.XMIN, Ly=G.YMAX - G.YMIN, Lz=G.ZMAX - G.ZMIN, dt=1.0 / G.OUT_FS,
                             fmax=args.fmax, row=args.row, rf_seed=seed, pipeline=args.pipeline,
-                            sim_time=args.sim_time, pml_layers=args.pml_layers, build=args.build,
+                            sim_time=args.sim_time, margin=args.margin, pml_layers=args.pml_layers, build=args.build,
                             pml_material=args.pml_material, pml_npow=args.pml_npow or 2, pml_apow=args.pml_apow or 10.,
                             t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS, mpml=args.mpml, ngll=args.ngll,
                             stf=os.path.basename(args.stf) if args.stf else G.SOURCE_FILE,
