@@ -259,6 +259,46 @@ td.muted { color: var(--ink-2); }
     <p class="key">Final checkpoints. The two E1 seeds agree within 0.01. "Direct": the model is asked for that window; "cut": it predicts 12.8 s and the window is cut out. Models trained on fixed 12.8 s windows (E1, E4) put about 38% of their energy before the first arrival when asked for 6.4 s directly. E2 is the only model that predicts every window directly as well as by cutting, with no early energy. All models trained on the new set underpredict peak velocity by about a third, consistent with the late, far arrivals they miss. The missing amplitude is at high frequency: E2's predicted-to-true energy ratio falls from 0.75 in the lowest frequency band to about 0.25 in the highest. These records also carry a small artefact in their last ~0.05 s (see below).</p>
   </section>
 
+  <!-- ============================================================== 3b -->
+  <section id="rise">
+    <h2>Different rise times by convolution</h2>
+    <p class="prose">All models were trained with one source time function, the database ramp (5–95% rise 0.56 s). Because wave propagation is linear in the source, the response to another rise time is the same prediction filtered by the ratio of the two moment-rate spectra; no retraining. This is the operation a finite-fault prediction needs for subsources with different rise times. The truth is 23 new SEM3D test events, each simulated with rise times 1.0, 0.56, 0.28 and 0.13 s (7 GLL points, 10 s).</p>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/rise_summary_light.png" alt="Relative L1 against rise time. The SEM3D 0.56 s run converted to other rise times stays below 0.08. The model errors rise as the rise time shortens: ND dv32 from 2.21 at 1 s to 3.09 at 0.13 s, vanilla dv32 from 2.27 to 3.13, ND E1 from 1.96 to 2.63. The high-frequency energy ratio of each model is the same at every rise time.">
+        <img class="dark" src="img/rise_summary_dark.png" alt="">
+      </div>
+      <figcaption><b>Error against rise time.</b> The conversion itself is nearly exact: applied to the SEM3D 0.56 s runs (dashed), it reproduces the SEM3D runs at the other rise times within <span class="num">0.01–0.08</span>. Applied to the models, the error grows as the rise time shortens, for ND and vanilla alike, and the HEMEWS-trained models pass 3.0 (no better than predicting zeros) at 0.13 s. Each model's high-frequency energy ratio (right) does not change with the rise time.</figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>23 new SEM3D events, rel. L1 (first 6.4 s)</th><th>rise 1.0 s</th><th>0.56 s (trained)</th><th>0.28 s</th><th>0.13 s</th></tr></thead>
+        <tbody>
+          <tr><td>SEM3D 0.56 s run, converted (method check)</td><td>0.012</td><td>0</td><td>0.037</td><td>0.074</td></tr>
+          <tr><td>ND dv32 (trained on HEMEWS)</td><td>2.21</td><td>2.54</td><td>2.88</td><td>3.09</td></tr>
+          <tr><td>vanilla dv32 (trained on HEMEWS)</td><td>2.27</td><td>2.60</td><td>2.93</td><td>3.13</td></tr>
+          <tr><td>ND E1 (trained on the new SEM3D pipeline)</td><td class="best">1.96</td><td class="best">2.21</td><td class="best">2.46</td><td class="best">2.63</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">Over the full 10 s, ND E1 scores 2.09, 2.32, 2.54 and 2.70. The HEMEWS-trained models are penalised on these events by the mismatch between the published database and the new simulations; compare the trend with rise time rather than the level.</p>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/rise_traces_light.png" alt="Time histories of one test event at three receivers for each rise time. Shorter rise times give sharper, larger pulses and a strong high-frequency coda at the far receiver; the converted predictions follow the main pulses but not the coda.">
+        <img class="dark" src="img/rise_traces_dark.png" alt="">
+      </div>
+      <figcaption><b>One event (median difficulty), the same prediction converted to each rise time.</b> Shorter rise times make the pulses sharper and stronger and add a strong high-frequency coda, especially at the far receiver. The converted predictions follow the main pulses at every rise time but miss the coda, whose share of the record grows as the rise time shortens.</figcaption>
+    </figure>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/rise_spectra_light.png" alt="Ratio of predicted to true amplitude spectrum against frequency, one line per rise time, for each model. The four lines overlap for every model: ND and vanilla HEMEWS within 0.9 to 1.1 up to 5 Hz, ND E1 falling from 0.85 at 1 Hz to 0.45 at 5 Hz, SEM3D conversion exactly 1.">
+        <img class="dark" src="img/rise_spectra_dark.png" alt="">
+      </div>
+      <figcaption><b>Why the error grows.</b> The predicted-to-true amplitude spectrum of each model is the same at every rise time (the four lines overlap): the conversion neither adds nor removes error frequency by frequency. A shorter rise time moves the energy of the true record towards 2–5 Hz, where the models' errors (mostly phase: their amplitudes there are within 10% for the HEMEWS models) are largest, so those errors weigh more in the total.</figcaption>
+    </figure>
+    <p class="key">For finite faults this means the convolution route is sound physics, and its accuracy for subsources with short rise times is set by how well the point-source model reproduces 2–5 Hz phase. A model trained on the 0.13 s source (data in production) sees much more of that band in its loss.</p>
+  </section>
+
   <!-- ============================================================== 4 -->
   <section id="sweep">
     <h2>Width and depth</h2>
