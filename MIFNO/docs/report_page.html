@@ -1,0 +1,290 @@
+<title>MIFNO Comparisons</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column (68ch) for text; figures break out to a wider measure; tables scroll in place. */
+:root {
+  --bg: #fbfcfd;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #545a63;
+  --rule: #e2e6eb;
+  --accent: #1757ac;
+  --tag-bg: #eef3fa;
+  --img-light: block;
+  --img-dark: none;
+  --f-display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141517; --surface: #191919; --ink: #efefef; --ink-2: #a3a9b2; --rule: #2e3237;
+    --accent: #84b9f3; --tag-bg: #1d2633; --img-light: none; --img-dark: block; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141517; --surface: #191919; --ink: #efefef; --ink-2: #a3a9b2; --rule: #2e3237;
+  --accent: #84b9f3; --tag-bg: #1d2633; --img-light: none; --img-dark: block; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 3.5rem; }
+.prose { max-width: 68ch; }
+header { display: flex; flex-direction: column; gap: 0.75rem; }
+.eyebrow { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+h1, h2, h3 { font-family: var(--f-display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; }
+h3 { font-size: 1.15rem; font-weight: 500; }
+p { margin: 0; }
+.lead { font-size: 1.12rem; color: var(--ink-2); }
+section { display: flex; flex-direction: column; gap: 1.25rem; border-top: 1px solid var(--rule); padding-top: 2rem; }
+.findings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+.defs { min-width: 640px; }
+.defs th, .defs td { white-space: normal; text-align: left; vertical-align: top; }
+.defs td:first-child { white-space: nowrap; font-weight: 500; }
+.findings li { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.findings b { font-family: var(--f-display); font-weight: 600; font-size: 1.02rem; }
+.findings span { color: var(--ink-2); font-size: 0.94rem; }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 0.92em; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.fig-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.5rem; }
+.fig-scroll img { width: 100%; height: auto; min-width: 720px; }
+.fig-scroll.square img { min-width: 520px; max-width: 900px; margin: 0 auto; }
+.fig-scroll .light { display: var(--img-light); }
+.fig-scroll .dark { display: var(--img-dark); }
+figcaption { max-width: 76ch; color: var(--ink-2); font-size: 0.93rem; }
+figcaption b { color: var(--ink); font-weight: 600; }
+.notes { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; max-width: 76ch; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 0.92rem; min-width: 560px; }
+th, td { text-align: right; padding: 0.42rem 0.8rem; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-weight: 600; color: var(--ink-2); font-size: 0.82rem; letter-spacing: 0.03em; }
+td.best { font-weight: 600; color: var(--accent); }
+td.muted { color: var(--ink-2); }
+.tag { display: inline-block; font-family: var(--f-mono); font-size: 0.74rem; background: var(--tag-bg); color: var(--accent); padding: 0.05rem 0.45rem; border-radius: 4px; vertical-align: 0.1em; }
+.key { font-size: 0.9rem; color: var(--ink-2); max-width: 76ch; }
+</style>
+
+<main>
+  <header>
+    <div class="eyebrow">FreqNO-DPS · MIFNO_ND · results as of 28 Nov 2026</div>
+    <h1>MIFNO Comparisons</h1>
+    <p class="lead prose">How MIFNO behaves when the seismic moment changes and when it is given a time embedding. Time histories, surface snapshots and learning curves on the HEMEWS-3D test set (6.4 s) and on the new SEM3D set (12.8 s).</p>
+    <p class="key">Error metric everywhere: relative L1, summed over the E, N and Z components, so a prediction of zeros scores <span class="num">3.0</span>. "ND" is the non-dimensional MIFNO (MIFNO_ND); "dv16/dv32" is the channel width.</p>
+  </header>
+
+  <ul class="findings" aria-label="Main findings">
+    <li><b>Width beats architecture</b><span>At the same recipe ND and vanilla are within 1% (<span class="num">1.575</span> vs <span class="num">1.589</span>). Going from width 16 to 32 gains about 10%. A short spectral-loss (BSP) fine-tune keeps that error and corrects the amplitude spectrum.</span></li>
+    <li><b>Exact in M0: ND by design, vanilla by rescaling</b><span>Every HEMEWS training event has the same scalar moment (M0 = 1), so vanilla learned one magnitude and fails away from it (error up to <span class="num">32</span>). Fed M / M0 and multiplied by M0, it becomes exact too: <span class="num">1.588</span> at every M0 from × 0.01 to × 100.</span></li>
+    <li><b>ND's remaining edge is consistency</b><span>Flipping the sign of the moment errs by <span class="num">0.10</span> for ND against <span class="num">0.30</span> for vanilla; superposing two mechanisms by <span class="num">0.066</span> against <span class="num">0.18</span> for rescaled vanilla. Its scaling with domain size, velocity and frequency is still untested.</span></li>
+    <li><b>Time features: mixed results</b><span>About 7% better on the fixed 6.4 s HEMEWS window (<span class="num">1.85</span> → <span class="num">1.72</span>), and about 10% with variable windows and physical time modes, but not with sample-indexed modes. On the new 12.8 s set the runs without them are slightly better, for both seeds (<span class="num">2.41</span> vs <span class="num">2.45</span>).</span></li>
+    <li><b>Train on the windows you will ask for</b><span>Fixed-window models fail when asked directly for a shorter window; cutting their full prediction is exact. Models trained on mixed windows predict them directly, up to 17% better than cutting at 2.56 s, but fail beyond their longest training window. E2, trained on 3.2–12.8 s, covers the whole range (<span class="num">2.35–2.48</span>).</span></li>
+    <li><b>The new SEM3D data are harder</b><span>Models trained on 6,000 new samples miss late arrivals at distant receivers and lose high frequencies: peak velocity comes out about a third too low. HEMEWS-trained models do not transfer (<span class="num">2.5</span> on 6.4 s, <span class="num">5.8</span> on 12.8 s).</span></li>
+  </ul>
+
+  <!-- ============================================================== 0 -->
+  <section id="nd">
+    <h2>What MIFNO_ND changes</h2>
+    <p class="prose">MIFNO_ND keeps MIFNO's Fourier-layer trunk and source branch. It removes every physical unit from what the network sees and predicts, and applies the physical scales by formula outside the network.</p>
+    <div class="table-wrap">
+      <table class="defs">
+        <thead><tr><th></th><th>Vanilla MIFNO</th><th>MIFNO_ND</th></tr></thead>
+        <tbody>
+          <tr><td>Geology</td><td>Vs standardised voxel by voxel with training-set statistics</td><td>log(Vs / V<sub>0</sub>), with V<sub>0</sub> the harmonic-mean Vs of the sample</td></tr>
+          <tr><td>Coordinates</td><td>fixed grid in [0, 1]</td><td>in wavelengths λ<sub>0</sub> = V<sub>0</sub> / f<sub>max</sub>, relative to HEMEWS</td></tr>
+          <tr><td>Source</td><td>position and raw moment tensor</td><td>position and unit mechanism M / ‖M‖</td></tr>
+          <tr><td>Extra inputs</td><td>none</td><td>five dimensionless numbers: velocity contrast, domain size in wavelengths, aspect ratio, time step in periods, Vs at the source over V<sub>0</sub></td></tr>
+          <tr><td>Time</td><td>output sample index</td><td>time in periods of f<sub>max</sub>, as 16 sine/cosine features</td></tr>
+          <tr><td>Output</td><td>traces divided by a heuristic factor (source Vs and depth)</td><td>dimensionless û, multiplied by U = c<sub>ref</sub> M<sub>0</sub> f<sub>max</sub> / (ρ V<sub>s,src</sub><sup>1.5</sup> V<sub>0</sub><sup>1.5</sup> R)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================== 1 -->
+  <section id="indist">
+    <h2>ND vs vanilla on HEMEWS</h2>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/curves_hemews_light.png" alt="Validation and training relative L1 against epoch for five models on HEMEWS. Both width-32 models converge to about 1.58; the width-16 models end at 1.72 (ND) and 1.80 (vanilla); the ND run without time features ends at 1.86.">
+        <img class="dark" src="img/curves_hemews_dark.png" alt="">
+      </div>
+      <figcaption><b>Learning curves, 6.4 s window.</b> The two width-32 runs (same recipe: trace, derivative and STFT losses, D4 augmentation, cosine schedule, EMA) are smooth and nearly identical. The width-16 runs are noisier and plateau higher. The ND run without time features (resumed after a crash at epoch 159) ends about 0.13 above run 2.</figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>HEMEWS test, 1,000 events</th><th>rel. L1</th><th>median</th><th>rel. L1 of d/dt</th><th>PGV, pred / true</th><th>|log₁₀ PGV ratio|</th></tr></thead>
+        <tbody>
+          <tr><td>ND dv32 + BSP fine-tune</td><td class="best">1.575</td><td class="best">1.576</td><td>1.830</td><td class="best">× 1.05</td><td class="best">0.032</td></tr>
+          <tr><td>ND dv32 (run 3)</td><td class="best">1.575</td><td>1.590</td><td>1.816</td><td>× 0.93</td><td>0.037</td></tr>
+          <tr><td>vanilla dv32</td><td>1.589</td><td>1.605</td><td class="best">1.814</td><td>× 0.94</td><td>0.046</td></tr>
+          <tr><td>ND dv16 (run 2)</td><td>1.719</td><td>1.729</td><td>2.049</td><td>× 0.88</td><td>0.061</td></tr>
+          <tr><td>vanilla dv16</td><td>1.806</td><td>1.823</td><td>2.065</td><td>× 0.87</td><td>0.074</td></tr>
+          <tr><td>ND dv16, no time features</td><td>1.852</td><td>1.868</td><td>2.219</td><td>× 0.85</td><td>0.076</td></tr>
+          <tr><td>ND dv32, BSP from scratch</td><td>1.894</td><td>1.923</td><td>2.176</td><td>× 1.96</td><td>0.292</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">BSP: a loss on the log-binned power spectrum of the traces. As a 60-epoch fine-tune of run 3 it leaves the mean error unchanged, improves the median, and brings the energy in every frequency band to within 2–6% of the truth (low to high: 0.97, 0.96, 0.95, 0.94, 0.95, 0.98). Trained from scratch, the same loss doubles the amplitudes and is worse everywhere.</p>
+    <figure>
+      <div class="fig-scroll square">
+        <img class="light" src="img/snaps_hemews_light.png" alt="Surface velocity snapshots for one HEMEWS test event at four times, truth against ND dv32 and vanilla dv32.">
+        <img class="dark" src="img/snaps_hemews_dark.png" alt="">
+      </div>
+      <figcaption><b>Surface snapshots, test event 29016</b> (source at 8.5 km depth; the median-difficulty event among the first 64, by ND error; rel. L1 <span class="num">1.52</span> for ND, <span class="num">1.43</span> for vanilla). Times run from the first arrival through the energy peak into the coda, each with its own colour scale; the star marks the epicentre. Both models place the strong wavefronts (2.28 s, 3.92 s) correctly and smooth out the weak, scattered field in between and in the coda in the same way.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============================================================== 2 -->
+  <section id="moment">
+    <h2>Different moment magnitudes</h2>
+    <p class="prose">Each test event is re-run with its moment tensor multiplied by a factor, and compared with the true traces multiplied by the same factor (wave propagation is linear in the source). A factor of 100 is 1.33 magnitude units.</p>
+    <p class="prose">Every HEMEWS event has the same scalar moment, M<sub>0</sub> = √(Σ M<sub>ij</sub>² / 2) = 1 in data units; only the mechanism varies. Vanilla has therefore never seen another magnitude. Because the response is linear, it can be rescaled: feed it M / M<sub>0</sub> and multiply its output by M<sub>0</sub>. ND does the same thing internally through U.</p>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/moment_summary_light.png" alt="Left: relative L1 against the M0 factor on a log scale. Both ND models are flat (1.57 and 1.72), and so is rescaled vanilla dv32 (1.59, dashed). Vanilla as trained rises to about 3 at factors 0.1, 10 and 100 and to 32 at 0.01. Right: median predicted over true peak velocity. ND and rescaled vanilla stay at 0.93. Vanilla as trained is about 10 at 0.01 and 0.015 to 0.06 at 10 and 100.">
+        <img class="dark" src="img/moment_summary_dark.png" alt="">
+      </div>
+      <figcaption><b>Error and amplitude against M0</b> (300 test events). Vanilla as trained only works at the one magnitude it saw, whatever its width: below it, amplitudes are about 10× too large; above it, it predicts almost nothing. Rescaled (dashed), vanilla is flat at its × 1 value (<span class="num">1.588</span>), on top of ND dv32 (<span class="num">1.574</span>); their amplitude lines overlap at 0.93.</figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>rel. L1 at M0 ×</th><th>0.01</th><th>0.1</th><th>1</th><th>10</th><th>100</th><th>−1</th><th>superposition</th><th>sign flip</th></tr></thead>
+        <tbody>
+          <tr><td>ND dv32</td><td class="best">1.574</td><td class="best">1.574</td><td class="best">1.574</td><td class="best">1.574</td><td class="best">1.574</td><td class="best">1.575</td><td>0.066</td><td class="best">0.102</td></tr>
+          <tr><td>vanilla dv32</td><td>31.97</td><td>3.673</td><td>1.588</td><td>3.018</td><td>3.382</td><td>1.590</td><td>0.343</td><td>0.300</td></tr>
+          <tr><td>vanilla dv32, rescaled to M0 = 1</td><td>1.588</td><td>1.588</td><td>1.588</td><td>1.588</td><td>1.588</td><td>1.590</td><td>0.177</td><td>0.300</td></tr>
+          <tr><td>ND dv16</td><td>1.717</td><td>1.717</td><td>1.717</td><td>1.717</td><td>1.717</td><td>1.717</td><td class="best">0.064</td><td>0.109</td></tr>
+          <tr><td>vanilla dv16</td><td>32.13</td><td>3.936</td><td>1.800</td><td>3.037</td><td>3.065</td><td>1.802</td><td>0.494</td><td>0.347</td></tr>
+          <tr><td>vanilla dv16, rescaled to M0 = 1</td><td>1.800</td><td>1.800</td><td>1.800</td><td>1.800</td><td>1.800</td><td>1.802</td><td>0.215</td><td>0.347</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">Superposition: error of u(M<sub>1</sub> + M<sub>2</sub>) against u(M<sub>1</sub>) + u(M<sub>2</sub>), for two mechanisms on the same geology. Sign flip: error of u(−M) against −u(M). Both are exact in the true physics. Rescaling fixes the magnitude only: it halves vanilla's superposition error and leaves its sign-flip error unchanged. Vanilla could be made exactly antisymmetric with u(M) = [net(M) − net(−M)] / 2, at the cost of a second forward pass.</p>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/traces_moment_light.png" alt="Time histories at three receivers for M0 times 0.01, 1 and 100. ND overlays the truth in every row; vanilla oscillates wildly at 0.01 and is nearly flat at 100.">
+        <img class="dark" src="img/traces_moment_dark.png" alt="">
+      </div>
+      <figcaption><b>Time histories when M0 is scaled</b>, at the nearest, a median-distance and the farthest receiver (component with the largest peak). Predictions are divided by the factor, so a perfect model overlays the truth in every row. ND gives the same traces in all three rows (rel. L1 <span class="num">1.52</span> each). Vanilla is close at × 1 (<span class="num">1.43</span>, slightly better than ND on this event), produces large spurious oscillations at × 0.01 (peaks 5–8× too large, rel. L1 <span class="num">26.6</span>) and almost nothing at × 100 (<span class="num">3.35</span>). Rescaled, vanilla would show its × 1 traces in every row (<span class="num">1.43</span> on this event, against <span class="num">1.52</span> for ND).</figcaption>
+    </figure>
+    <figure>
+      <div class="fig-scroll square">
+        <img class="light" src="img/snaps_moment_light.png" alt="Surface snapshot at the energy peak for M0 times 0.01, 1 and 100: truth, ND and vanilla, on one colour scale.">
+        <img class="dark" src="img/snaps_moment_dark.png" alt="">
+      </div>
+      <figcaption><b>The same event as a surface snapshot</b> at the time of peak surface energy, on one colour scale for all panels. ND's three panels are identical. Vanilla as trained saturates the scale at × 0.01 and is blank at × 100. Rescaled, it would show its × 1 panel in all three columns.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============================================================== 3 -->
+  <section id="time">
+    <h2>Time embedding</h2>
+    <p class="prose">Three questions: do the time features (16 Fourier features of time) help; can a model trained on one window predict other windows or time steps; and what happens on the new 12.8 s data.</p>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/curves_time_light.png" alt="Four panels of validation curves for the time-embedding runs. HEMEWS variable windows: the run with time features and physical modes ends lowest. New SEM3D set, 12.8 s: runs without time features end slightly lower than with them, for both seeds. Variable windows on the new set: physical modes end at 3.07 against 3.22.">
+        <img class="dark" src="img/curves_time_dark.png" alt="">
+      </div>
+      <figcaption><b>Validation curves of the time-embedding runs</b> (all finished). Each panel validates on its own window, so compare curves only within a panel. On HEMEWS with variable windows (first panel), dropping the time features hurts with physical time modes (<span class="num">2.19</span> vs <span class="num">2.00</span>) but not with sample-indexed modes (<span class="num">2.02</span> without vs <span class="num">2.09</span> with). On the new 12.8 s set (third panel) both seeds without time features end below the runs with them (<span class="num">2.41</span> vs <span class="num">2.45</span>). On the new set with variable windows (last panel), time modes indexed by physical frequency train better than modes indexed by sample (<span class="num">3.07</span> vs <span class="num">3.22</span> on 9.6 s).</figcaption>
+    </figure>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/traces_window_light.png" alt="HEMEWS time histories on 2.56 s and 3.84 s windows and the full 6.4 s window. The model asked directly for a short window puts large oscillations before the first arrival; cutting the full prediction matches the truth.">
+        <img class="dark" src="img/traces_window_dark.png" alt="">
+      </div>
+      <figcaption><b>Other windows (top two rows) and time features on/off (bottom row)</b>, same HEMEWS event as above. Asked directly for a 2.56 s or 3.84 s window, the 6.4 s ND model puts large oscillations before the first arrival (rel. L1 <span class="num">16.7</span> and <span class="num">5.4</span> on this event). Predicting 6.4 s and cutting matches the truth (<span class="num">0.87</span>, <span class="num">1.14</span>). The width-16 model trained on 2.6–3.8 s windows has no precursors either (<span class="num">1.45</span>, <span class="num">1.68</span>, from a checkpoint taken during training). On the full window, the run without time features (<span class="num">1.90</span> vs <span class="num">1.69</span>) mostly gets the main pulse wrong in amplitude and timing.</figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>HEMEWS test, 300 events: rel. L1 on window</th><th>2.56 s</th><th>3.84 s</th><th>5.12 s</th><th>6.4 s</th></tr></thead>
+        <tbody>
+          <tr><td>ND dv32 asked for the window</td><td>58–112</td><td>3.8–5.1</td><td>3.5–4.6</td><td>1.57</td></tr>
+          <tr><td>ND dv32, predict 6.4 s then cut</td><td>1.07–1.09</td><td class="best">1.27–1.28</td><td class="best">1.46</td><td class="best">1.57</td></tr>
+          <tr><td>vanilla dv32, cut</td><td class="best">1.04–1.07</td><td>1.27–1.28</td><td>1.46–1.47</td><td>1.59</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">Ranges cover time steps of 0.01–0.08 s (resampled). Short windows score lower because the early record is easier, not because the model is better there.</p>
+    <h3>Training on variable windows (HEMEWS, width 16)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>HEMEWS test, 300 events: rel. L1, asked directly</th><th>2.56 s</th><th>3.84 s</th><th>5.12 s</th><th>6.4 s</th></tr></thead>
+        <tbody>
+          <tr><td>run 2 (trained on 6.4 s), predict 6.4 s then cut</td><td>1.69</td><td class="best">1.45</td><td class="best">1.62</td><td class="best">1.72</td></tr>
+          <tr><td>windows 2.6–5.1 s, time features, physical modes</td><td class="best">1.40</td><td>1.61</td><td>1.79</td><td class="muted">3.55</td></tr>
+          <tr><td>windows 2.6–5.1 s, no time features, physical modes</td><td>1.57</td><td>1.80</td><td>1.95</td><td class="muted">3.28</td></tr>
+          <tr><td>windows 2.6–3.8 s, time features, index modes</td><td class="best">1.40</td><td>1.61</td><td class="muted">2.30</td><td class="muted">3.39</td></tr>
+          <tr><td>windows 2.6–3.8 s, time features, physical modes</td><td>1.44</td><td>1.67</td><td class="muted">3.69</td><td class="muted">4.01</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">Grey: windows longer than any seen in training. Inside their training range the variable-window models beat cutting at 2.56 s by 17% and come close at 3.84 s; beyond it they fail. With physical time modes, time features are worth about 10% here. Physical and index time modes are close inside the training range; physical modes degrade faster beyond it. None of these models has energy before the first arrival.</p>
+    <figure>
+      <div class="fig-scroll">
+        <img class="light" src="img/traces_sem3d_light.png" alt="Time histories over 12.8 s for one new SEM3D event at three receivers. E1 models fit the first arrivals near the source but miss a large late arrival at the far receiver. The HEMEWS model is wrong in timing and keeps oscillating after 6.4 s.">
+        <img class="dark" src="img/traces_sem3d_dark.png" alt="">
+      </div>
+      <figcaption><b>New SEM3D set, 12.8 s</b> (median-difficulty event for E1). E1 is trained on the full 12.8 s of 6,000 new samples, with or without time features. The two E1 versions are almost the same (rel. L1 <span class="num">2.54</span> with time features, <span class="num">2.47</span> without): both fit the first arrivals near the source but miss the large late arrival at the far receiver (about 6–7 s), which is most of their error. The HEMEWS-trained run 2 (<span class="num">5.96</span>) is late and too strong even within its own 6.4 s. The new simulations also differ from the published database (an unexplained lag of about 0.14 s and amplitude ratio of about 0.82), so HEMEWS models do not transfer to them.</figcaption>
+    </figure>
+    <figure>
+      <div class="fig-scroll square">
+        <img class="light" src="img/snaps_sem3d_light.png" alt="Surface snapshots at 2, 3.5, 5 and 6.5 s for the new SEM3D event: truth, E1 with and without time features, E3 and HEMEWS run 2.">
+        <img class="dark" src="img/snaps_sem3d_dark.png" alt="">
+      </div>
+      <figcaption><b>The same event as snapshots</b> (one colour scale per time). All new-set models reproduce the wavefront at 2 s, weaken it by 3.5 s and have lost it by 5 s, while the truth carries it to the far corner. Time features make no visible difference. E3 (variable windows, <span class="num">3.11</span> on this event) is weaker overall and underestimates amplitudes on the test set by a factor 5–8. HEMEWS run 2 keeps strong wavefronts, but they travel too slowly from the start.</figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>New SEM3D test, 995 events: rel. L1 on window</th><th>6.4 s</th><th>9.6 s</th><th>12.8 s</th><th>peak velocity, pred / true</th></tr></thead>
+        <tbody>
+          <tr><td>E1, time features (2 seeds)</td><td>3.68 direct · 2.32 cut</td><td>3.63 · 2.41</td><td>2.45</td><td>× 0.62</td></tr>
+          <tr><td>E1, no time features (2 seeds)</td><td>3.71 direct · <b>2.27</b> cut</td><td>3.66 · <b>2.37</b></td><td class="best">2.41</td><td>× 0.68</td></tr>
+          <tr><td>E2, windows 3.2–12.8 s, duration input, physical modes</td><td>2.35 direct</td><td>2.44 direct</td><td>2.48</td><td>× 0.62</td></tr>
+          <tr><td>E3, windows 3.2–9.6 s, physical modes</td><td>2.38 direct</td><td>2.47 direct</td><td>2.92</td><td>× 0.60 (× 0.29 at 12.8 s)</td></tr>
+          <tr><td>E3, windows 3.2–9.6 s, index modes</td><td>2.52 direct</td><td>2.60 direct</td><td>3.04</td><td>× 0.43</td></tr>
+          <tr><td>E4, two sampling rates</td><td>3.65 direct · 2.35 cut</td><td>3.60 · 2.44</td><td>2.48</td><td>× 0.58</td></tr>
+          <tr><td>HEMEWS run 2 (dv16)</td><td>2.51</td><td>4.94</td><td>5.83</td><td>× 1.15</td></tr>
+          <tr><td>HEMEWS run 3 (dv32)</td><td>2.52</td><td>5.12</td><td>6.08</td><td>× 1.20</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">Final checkpoints. The two E1 seeds agree within 0.01. "Direct": the model is asked for that window; "cut": it predicts 12.8 s and the window is cut out. Models trained on fixed 12.8 s windows (E1, E4) put about 38% of their energy before the first arrival when asked for 6.4 s directly. E2 is the only model that predicts every window directly as well as by cutting, with no early energy. All models trained on the new set underpredict peak velocity by about a third, consistent with the late, far arrivals they miss. The missing amplitude is at high frequency: E2's predicted-to-true energy ratio falls from 0.75 in the lowest frequency band to about 0.25 in the highest. These records also carry a small artefact in their last ~0.05 s (see below).</p>
+  </section>
+
+  <!-- ============================================================== 4 -->
+  <section id="sweep">
+    <h2>Width and depth</h2>
+    <p class="prose">A sweep of MIFNO_ND over width (16, 32, 48, 64 channels) and depth (8, 12, 16, 24 Fourier layers) on the full HEMEWS-3D training split (27,000 samples; the on-the-fly D4 augmentation gives each sample its 4 rotations and 2 mirrors), with the run-3 recipe on a shorter 60-epoch schedule. These are validation errors, to rank configurations; they are higher than the 160–200-epoch runs above.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>validation rel. L1 after 60 epochs</th><th>8 layers</th><th>12 layers</th><th>16 layers</th><th>24 layers</th></tr></thead>
+        <tbody>
+          <tr><td>width 16</td><td>2.45</td><td>2.22</td><td class="best">2.17</td><td class="muted">running</td></tr>
+          <tr><td>width 32</td><td>2.12 <span class="tag">ep. 54</span></td><td class="best">1.89 <span class="tag">ep. 45</span></td><td class="muted">queued</td><td class="muted">queued</td></tr>
+          <tr><td>width 48</td><td class="muted">running</td><td class="muted">running</td><td class="muted">queued</td><td class="muted">queued</td></tr>
+          <tr><td>width 64</td><td class="muted">running</td><td class="muted">queued</td><td class="muted">queued</td><td class="muted">queued</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="key">So far depth matters as much as width: from 8 to 12 layers gains 0.23 at width 16 and about 0.2 at width 32. The full grid finishes in about 3 days.</p>
+  </section>
+
+  <!-- ============================================================== 5 -->
+  <section id="next">
+    <h2>Still running</h2>
+    <ul class="notes">
+      <li>New point-source dataset for the extended-fault work: rise time 0.13 s (scaled with M0), 7 GLL points, 10 s records, 12,000 samples (about 3–4 days). A first batch was discarded: records that stop exactly at the window end carry an edge artefact in their last samples. Runs now simulate 1 s more and cut it after filtering. The 12.8 s set used above has the same artefact, weakly, in its last ~0.05 s.</li>
+      <li>Extended faults: MIFNO will be used without retraining, by summing point-source predictions for the subfaults of a RIK kinematic rupture, convolved with their slip-rate histories, and compared with SEM3D extended-source runs.</li>
+      <li>Width × depth sweep (above): about 3 days.</li>
+      <li>Second seeds of run 2 and vanilla run 2: epochs 157 and 176 of 200. The width-64 run on H100 is still waiting for a slot.</li>
+    </ul>
+  </section>
+</main>
