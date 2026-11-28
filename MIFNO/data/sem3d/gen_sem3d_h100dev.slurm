@@ -21,7 +21,8 @@ BUILD=${BUILD:-$WORK/build/openacc/release-2025-rf-h100}
 SIMT=${SIMT:-12.8}; STF=${STF:-}; NGLL=${NGLL:-5}
 SPLITS=${SPLITS:-"test:129000:1000 val:127000:1000 train:100000:10000"}
 PMLMAT=${PMLMAT:-copy}; MPML=${MPML:-0.1}
-T_END=$(( $(date +%s) + 2 * 3600 - 6 * 60 ))
+HOURS=${HOURS:-2}                   # job time limit in hours (dev: 2; regular H100 queue: up to 20, with --qos/--time)
+T_END=$(( $(date +%s) + HOURS * 3600 - 6 * 60 ))
 worker() {
     local w=$1
     for spec in $SPLITS; do
@@ -38,6 +39,6 @@ worker() {
     echo "worker $w: all rows claimed"; touch $JOBSCRATCH/done$w
 }
 for w in 0 1 2 3; do worker $w & done; wait
-if ! ls $JOBSCRATCH/done* >/dev/null 2>&1; then
+if [ "${NORESUB:-0}" != "1" ] && ! ls $JOBSCRATCH/done* >/dev/null 2>&1; then   # NORESUB=1: one-off job (regular queue)
     for try in 1 2 3 4 5 6; do sbatch --export=ALL $D/gen_sem3d_h100dev.slurm && break; sleep 45; done
 fi
