@@ -19,6 +19,7 @@ OUT=${OUT:-$SCRATCH/SEM3D_T1280}
 export ENV_SEM=$D/env-h100.sh SEM_LAUNCH="srun --ntasks=1 --gres=gpu:1 --cpus-per-task=4 --exact"
 BUILD=${BUILD:-$WORK/build/openacc/release-2025-rf-h100}
 SIMT=${SIMT:-12.8}; STF=${STF:-}; NGLL=${NGLL:-5}
+PIPE=${PIPE:-rf}; SEED0=${SEED0:-}; SRCWIDE=${SRCWIDE:-0}
 SPLITS=${SPLITS:-"test:129000:1000 val:127000:1000 train:100000:10000"}
 PMLMAT=${PMLMAT:-copy}; MPML=${MPML:-0.1}
 HOURS=${HOURS:-2}                   # job time limit in hours (dev: 2; regular H100 queue: up to 20, with --qos/--time)
@@ -32,8 +33,8 @@ worker() {
             row=$((row0 + k)); name=sample$((row - 100000)).h5
             [ -f $OUT/$split/$name ] || [ -f $OUT/$split/rejected/$name ] && continue
             mkdir $OUT/$split/.claims/$row 2>/dev/null || continue
-            python $D/gen_sample.py --build $BUILD --row $row --pipeline rf --sim-time $SIMT --pml-material $PMLMAT \
-                --mpml $MPML --pml-layers 3 --nsolids 0 ${STF:+--stf $STF} --ngll $NGLL --case $JOBSCRATCH/c$w --out $OUT/$split/$name || echo "row $row -> exit $?"
+            python $D/gen_sample.py --build $BUILD --row $row --pipeline $PIPE --sim-time $SIMT --pml-material $PMLMAT \
+                --mpml $MPML --pml-layers 3 --nsolids 0 ${STF:+--stf $STF} --ngll $NGLL ${SEED0:+--seed $((SEED0 + row))} $( [ "$SRCWIDE" = 1 ] && echo --src-wide ) --case $JOBSCRATCH/c$w --out $OUT/$split/$name || echo "row $row -> exit $?"
         done
     done
     echo "worker $w: all rows claimed"; touch $JOBSCRATCH/done$w

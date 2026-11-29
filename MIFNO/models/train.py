@@ -17,6 +17,7 @@ from ffno_model import FFNO_3D
 from mifno_model import MIFNO_3D
 from mifno_nd_model import MIFNO_ND_3D
 from dataloaders import GeologyTracesSourceDataset, GeologyTracesSourceDatasetND
+from v3_ops import OutputLayer
 from scaling import to_physical, COND_DIM, N_LAMBDA_REF, T_HAT_REF
 from torch.utils.data import default_collate
 
@@ -116,6 +117,17 @@ parser.add_argument('@w_causal', type=float, default=0., help="MIFNO_ND: weight 
 parser.add_argument('@causal_eps', type=float, default=5., help="causal_loss: causality parameter epsilon")
 parser.add_argument('@causal_chunks', type=int, default=32, help="causal_loss: number of time chunks")
 parser.add_argument('@w_h1', type=float, default=0., help="MIFNO_ND: weight of the relative H1 loss (losses_nd.h1_loss)")
+parser.add_argument('@w_band', type=float, default=0., help="v3: weight of the per-band relative complex spectral loss (losses_nd.band_loss)")
+parser.add_argument('@band_df', type=float, default=0.1, help="v3: band width of band_loss in periods^-1 (0.1 = 0.5 Hz at fmax 5 Hz)")
+parser.add_argument('@w_agc', type=float, default=0., help="v3: weight of the AGC-normalised relative L1 (losses_nd.agc_loss)")
+parser.add_argument('@agc_win', type=int, default=25, help="v3: AGC window in samples (odd)")
+parser.add_argument('@agc_floor', type=float, default=0.1, help="v3: AGC floor, fraction of the trace's largest running RMS")
+parser.add_argument('@geo_yx', action='store_true', help="v3: transpose the geology [x, y, z] to the receiver layout [y, x] inside the model")
+parser.add_argument('@arrival_features', action='store_true', help="v3: P/S travel times from the inputs, time features relative to them at the heads")
+parser.add_argument('@spectral_head', action='store_true', help="v3: heads on the native time grid, exact band-limited resampling to the output length")
+parser.add_argument('@f_cut', type=float, default=1.2, help="v3: band limit of the spectral head, periods^-1 (1.2 = 6 Hz at fmax 5 Hz)")
+parser.add_argument('@stf_layer', type=str, default='', help="v3: source time function file; the network predicts the Green's function and the output is convolved with this source and the 5 Hz filtfilt Butterworth (v3_ops.OutputLayer)")
+parser.add_argument('@fmax', type=float, default=5.0, help="v3: fmax (Hz) of the data, to convert dt_hat to seconds for the output layer")
 parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
 parser.add_argument('@optimizer', type=str, default='adam', choices=['adam', 'soap'], help="Adam, or SOAP (third_party/soap.py)")
 parser.add_argument('@soap_precond_freq', type=int, default=10, help="SOAP: preconditioner update frequency")
@@ -192,7 +204,7 @@ if __name__ == '__main__':
     is_nd = model_type == 'MIFNO_ND'
     # objective of losses_nd.py (extra loss terms, val selection on it): MIFNO_ND, or the original MIFNO when an
     # extra term is requested (same training recipe for both models)
-    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env', 'w_bsp', 'w_corr', 'w_causal', 'w_h1'))
+    use_obj = is_nd or any(options[k] > 0 for k in ('w_trace', 'w_dt', 'w_stft', 'w_env', 'w_bsp', 'w_corr', 'w_causal', 'w_h1', 'w_band', 'w_agc'))
     c_ref = 1.0
     if is_nd:
         if options['scale_stats'] == '':
@@ -307,7 +319,9 @@ if __name__ == '__main__':
                             use_film=not options['no_film'], cond_duration=options['cond_duration'],
                             time_features=not options['no_time_features'], time_norm=options['time_norm'],
                             amp_head=options['amp_head'], hfs_patch=options['hfs_patch'],
-                            time_modes_physical=options['time_modes_physical'], t_hat_ref=options['t_hat_ref'])
+                            time_modes_physical=options['time_modes_physical'], t_hat_ref=options['t_hat_ref'],
+                            geo_yx=options['geo_yx'], arrival_feats=options['arrival_features'],
+                            spectral_head=options['spectral_head'], f_cut=options['f_cut'])
         model.grad_ckpt = options['grad_ckpt']
 
     if model_type == 'FFNO':
@@ -360,6 +374,12 @@ if __name__ == '__main__':
                                            'amp head':options['amp_head'] if is_nd else None,
                                            'hfs patch':options['hfs_patch'] if is_nd else None,
                                            'time modes physical':options['time_modes_physical'] if is_nd else None,
+                                           'geo yx':options['geo_yx'] if is_nd else None,
+                                           'arrival features':options['arrival_features'] if is_nd else None,
+                                           'spectral head':options['spectral_head'] if is_nd else None,
+                                           'f cut':options['f_cut'] if is_nd else None,
+                                           'stf layer':options['stf_layer'] if is_nd else None,
+                                           'fmax':options['fmax'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
@@ -551,6 +571,9 @@ if __name__ == '__main__':
             k = options['downsample_k']
             u = tuple(ui[:, :, :, ::k, :] for ui in u)
             out = net(a, s, cond, L_over_lam, dt_hat * k, T_out=u[0].shape[3])
+            if options['stf_layer']:    # Green's function -> response to the data's source, low-passed as the data
+                dt_s = float(dt_hat[0]) * k / options['fmax']
+                out = tuple(output_layer(o[..., 0], options['stf_layer'], dt_s)[..., None] for o in out)
             run_batch.scales = batch[9].to(device) if len(batch) > 9 else None
             run_batch.dt_hat = float(batch[8][0]) * k
         else:
@@ -558,6 +581,7 @@ if __name__ == '__main__':
             out = net(a, s)
         return out, u, get_batch_size(a), U
 
+    output_layer = OutputLayer(fmax=options['fmax'])
     run_batch.scales = None
     run_batch.dt_hat = 0.1     # HEMEWS: dt * fmax (original MIFNO)
     time_stop = False
@@ -575,7 +599,7 @@ if __name__ == '__main__':
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
         train_losses_objective = RunningAverage()
-        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env', 'bsp', 'corr', 'causal', 'h1')}
+        train_terms = {kt: RunningAverage() for kt in ('global', 'trace', 'dt', 'stft', 'env', 'bsp', 'corr', 'causal', 'h1', 'band', 'agc')}
         n_skipped, max_gnorm, gnorms = 0, 0.0, []
         if rank == 0:
             pbar = tqdm(train_loader, desc=f"Epoch {ep+1}/{epochs}", ncols=120)
@@ -605,7 +629,9 @@ if __name__ == '__main__':
                                               w_corr=ramp * options['w_corr'], corr_lag=options['corr_lag'],
                                               corr_centre=options['corr_centre'], w_causal=ramp * options['w_causal'],
                                               causal_eps=options['causal_eps'], causal_chunks=options['causal_chunks'],
-                                              w_h1=ramp * options['w_h1'])
+                                              w_h1=ramp * options['w_h1'], w_band=ramp * options['w_band'],
+                                              band_df=options['band_df'], w_agc=ramp * options['w_agc'],
+                                              agc_win=options['agc_win'], agc_floor=options['agc_floor'])
                 loss_rel = terms['global']
                 train_losses_objective.update(loss_train.item(), nb)
                 for kt, vt in terms.items():
@@ -682,7 +708,8 @@ if __name__ == '__main__':
                                            w_corr=options['w_corr'], corr_lag=options['corr_lag'],
                                            corr_centre=options['corr_centre'], w_causal=options['w_causal'],
                                            causal_eps=options['causal_eps'], causal_chunks=options['causal_chunks'],
-                                           w_h1=options['w_h1'])
+                                           w_h1=options['w_h1'], w_band=options['w_band'], band_df=options['band_df'],
+                                           w_agc=options['w_agc'], agc_win=options['agc_win'], agc_floor=options['agc_floor'])
                         val_losses_objective.update(lo.item(), nb)
                         val_bands.update((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds))
                     if is_nd:  # relative error back in physical units (sanity check of the scaling)

@@ -2,6 +2,9 @@
 import json
 import torch
 from mifno_nd_model import MIFNO_ND_3D
+from v3_ops import OutputLayer
+
+_OL = OutputLayer()
 
 
 def load_nd(ckpt, arch, device='cpu'):
@@ -17,12 +20,25 @@ def load_nd(ckpt, arch, device='cpu'):
                         time_norm=ar.get('time norm') or 'ref', amp_head=bool(ar.get('amp head') or False),
                         hfs_patch=int(ar.get('hfs patch') or 0),
                         time_modes_physical=bool(ar.get('time modes physical') or False),
-                        t_hat_ref=float(sc.get('t_hat_ref') or 32.0))
+                        t_hat_ref=float(sc.get('t_hat_ref') or 32.0),
+                        geo_yx=bool(ar.get('geo yx') or False), arrival_feats=bool(ar.get('arrival features') or False),
+                        spectral_head=bool(ar.get('spectral head') or False), f_cut=float(ar.get('f cut') or 1.2))
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']
     model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
+    model.stf_layer = ar.get('stf layer') or ''      # v3: the network predicts the Green's function
+    model.fmax_hz = float(ar.get('fmax') or 5.0)
     return model.to(device).eval(), sc['c_ref']
+
+
+def apply_stf(model, out, dt_hat, stf=None):
+    ''' v3 models (architecture 'stf layer'): convolve the predicted Green's function with a source time function
+    (default: the training one) and the data's 5 Hz zero-phase Butterworth. Other models: unchanged. '''
+    if not getattr(model, 'stf_layer', ''):
+        return out
+    dt_s = float(dt_hat.reshape(-1)[0]) / model.fmax_hz
+    return tuple(_OL(o[..., 0], stf or model.stf_layer, dt_s)[..., None] for o in out)
 
 
 def load_vanilla(ckpt, arch, device='cpu'):
@@ -47,5 +63,5 @@ def run(model, batch, device):
     ''' batch from GeologyTracesSourceDatasetND (collated) -> ((pE, pN, pZ), (uE, uN, uZ), U) '''
     b = [x.to(device, non_blocking=True) for x in batch]
     with torch.no_grad():
-        out = model(b[0], b[4], b[6], b[7], b[8])
+        out = apply_stf(model, model(b[0], b[4], b[6], b[7], b[8]), b[8])
     return out, (b[1], b[2], b[3]), b[5]

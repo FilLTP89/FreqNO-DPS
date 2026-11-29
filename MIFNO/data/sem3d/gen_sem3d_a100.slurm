@@ -20,6 +20,7 @@ OUT=${OUT:-$SCRATCH/SEM3D_T1280}
 PER=${PER:-24}; SIMT=${SIMT:-12.8}; PIPE=${PIPE:-rf}; PMLMAT=${PMLMAT:-copy}; NPML=${NPML:-3}; NSOL=${NSOL:-0}; MPML=${MPML:-0.1}
 BUILD=${BUILD:-$WORK/build/openacc/release-2025-rf}
 STF=${STF:-}; NGLL=${NGLL:-5}          # source time function file (default database ramp) and GLL points
+SEED0=${SEED0:-}; SRCWIDE=${SRCWIDE:-0}  # random-field seed = SEED0 + row (default 1e6 + row); 1: --src-wide
 mkdir -p $OUT/$SPLIT/.claims
 for ((j = 0; j < PER; j++)); do
     k=$((SLURM_ARRAY_TASK_ID * PER + j)); [ $k -ge $NS ] && break
@@ -27,6 +28,6 @@ for ((j = 0; j < PER; j++)); do
     [ -f $OUT/$SPLIT/$name ] || [ -f $OUT/$SPLIT/rejected/$name ] && continue
     mkdir $OUT/$SPLIT/.claims/$row 2>/dev/null || continue      # shared with the H100 dev chain
     python $D/gen_sample.py --build $BUILD --row $row --pipeline $PIPE --sim-time $SIMT \
-        --pml-material $PMLMAT --mpml $MPML --pml-layers $NPML --nsolids $NSOL ${STF:+--stf $STF} --ngll $NGLL \
+        --pml-material $PMLMAT --mpml $MPML --pml-layers $NPML --nsolids $NSOL ${STF:+--stf $STF} --ngll $NGLL ${SEED0:+--seed $((SEED0 + row))} $( [ "$SRCWIDE" = 1 ] && echo --src-wide ) \
         --case $JOBSCRATCH/c --out $OUT/$SPLIT/$name || echo "row $row -> exit $?"
 done

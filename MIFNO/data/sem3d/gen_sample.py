@@ -177,6 +177,13 @@ def main():
     ap.add_argument('--nsolids', type=int, default=None, help='relaxation mechanisms for attenuation (database: 3; 0 = elastic)')
     ap.add_argument('--stf', default=None, help='source time function file (two columns: t [s], s(t), onset at\n'
                     'OUTPUT_T0); default: the database ramp.txt (5-95 %% rise 0.56 s)')
+    ap.add_argument('--src-wide', action='store_true',
+                    help='redraw the source position uniformly over x, y in [450, 9150] m and depth in [150, 9300] m\n'
+                         '(seeded by --seed; the mechanism stays that of the metadata row): covers where finite faults lie')
+    ap.add_argument('--src-xyz', type=float, nargs=3, default=None, help='source position override (m, z < 0)')
+    ap.add_argument('--fault', default=None,
+                    help='directory written by fault/make_rik_event.py: the point source is replaced by the RIK extended\n'
+                         'source (fault_kine.h5, fault_moment.h5); use the row, --seed and --pipeline of the sample it was built on')
     ap.add_argument('--ngll', type=int, default=G.NGLL, help='GLL points per element and direction (database: 5;\n'
                     '7 needs a build with OPT_MAX_GLL >= 7, e.g. release-2025-rf-gll7)')
     args = ap.parse_args()
@@ -196,6 +203,12 @@ def main():
 
     layers = W.read_layers(os.path.join(DATA, 'metadata_materials.tab'), args.row)
     source = W.read_source(os.path.join(DATA, 'source_properties.tab'), args.row)
+    if args.src_xyz is not None:
+        source['x'], source['y'], source['z'] = args.src_xyz
+    elif args.src_wide:
+        rs = np.random.default_rng(seed + 12345)
+        source['x'], source['y'] = (float(v) for v in rs.uniform(450.0, 9150.0, 2))
+        source['z'] = -float(rs.uniform(150.0, 9300.0))
     W.write_mat_dat(os.path.join(case, 'mat.dat'), layers, args.pml_layers)
     W.write_mater_in(os.path.join(case, 'mater.in'), layers, 'fixed')
     W.write_mesh_input(os.path.join(case, 'mesh.input'), 1)
@@ -203,6 +216,18 @@ def main():
     W.write_sensors(os.path.join(case, 'sensors.txt'))
     shutil.copyfile(args.stf or os.path.join(V2, G.SOURCE_FILE), os.path.join(case, G.SOURCE_FILE))
     W.write_input_spec(os.path.join(case, 'input.spec'), f'row{args.row}_{args.pipeline}', source, False, args.ngll)
+    fault_ev = None
+    if args.fault:              # extended source: drop the point-source block, point SEM3D to the fault files
+        import re, json as _json
+        fault_ev = _json.load(open(os.path.join(args.fault, 'event.json')))
+        spec = open(os.path.join(case, 'input.spec')).read()
+        spec, nsub = re.subn(r'\nsource\s*\{.*?\};\n', '\n', spec, count=1, flags=re.S)
+        assert nsub == 1, 'point-source block not found in input.spec'
+        spec += '\nextended_source {\n\tkine_file = "fault_kine.h5";\n\tslip_file = "fault_moment.h5";\n};\n'
+        open(os.path.join(case, 'input.spec'), 'w').write(spec)
+        for fn in ('fault_kine.h5', 'fault_moment.h5'):
+            shutil.copyfile(os.path.join(args.fault, fn), os.path.join(case, fn))
+        source['x'], source['y'], source['z'] = fault_ev['hypocentre_m']
     if args.mpml:
         with open(os.path.join(case, 'input.spec'), 'a') as fs:
             fs.write(f'mpml_atn_param = {args.mpml:g};\t# multi-axial PML (Meza-Fajardo & Papageorgiou 2008)\n')
@@ -284,6 +309,9 @@ def main():
                             pml_material=args.pml_material, pml_npow=args.pml_npow or 2, pml_apow=args.pml_apow or 10.,
                             t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS, mpml=args.mpml, ngll=args.ngll,
                             stf=os.path.basename(args.stf) if args.stf else G.SOURCE_FILE,
+                            src_wide=bool(args.src_wide),
+                            fault=bool(args.fault), fault_mw=float(fault_ev['mw']) if fault_ev else 0.0,
+                            fault_M0=float(fault_ev['M0']) if fault_ev else 0.0, fault_dir=os.path.abspath(args.fault) if args.fault else '',
                             qc_ok=ok, qc_late_ratio=late_ratio, qc_finite=finite,
                             energy_per_s=w.astype(np.float64)))
         for k, v in timing.items():

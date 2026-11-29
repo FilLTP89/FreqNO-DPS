@@ -31,6 +31,10 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 
 try:
+    from v3_ops import travel_times, arrival_features, bandlimit_resample
+except ImportError:
+    from MIFNO.models.v3_ops import travel_times, arrival_features, bandlimit_resample
+try:
     from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d
     from scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
 except ImportError:
@@ -100,8 +104,14 @@ class MIFNO_ND_3D(nn.Module):
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
                  n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0,
-                 time_modes_physical=False):
+                 time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2):
         super().__init__()
+        # v3 options. geo_yx: the geology arrays are [x, y, z] but the receiver grids [y, x] (HEMEWS convention,
+        # verified with travel times): transpose the geology to the receiver layout before the first layer.
+        # arrival_feats: P and S first-arrival times (periods of fmax) computed from the inputs, given to the Q heads
+        # as time measured from each receiver's arrivals. spectral_head: heads on the native time grid, then exact
+        # band-limited resampling (below f_cut periods^-1) to the requested length: any dt / shorter window is exact.
+        self.geo_yx, self.arrival_feats, self.spectral_head, self.f_cut = geo_yx, arrival_feats, spectral_head, f_cut
         self.grad_ckpt = False   # runtime option (train.py @grad_ckpt): recompute each Fourier layer in backward
         self.hfs_patch = int(hfs_patch)
         self.amp_head = amp_head
@@ -162,7 +172,7 @@ class MIFNO_ND_3D(nn.Module):
         self.modif_dim_source = ModifyDimensions3d(self.D1s, self.D2s, self.D3s, width, width)
 
         # Q heads with time index and FiLM
-        q_in = 3 * width + ((1 + 2 * n_time_freqs) if time_features else 0)
+        q_in = 3 * width + ((1 + 2 * n_time_freqs) if time_features else 0) + (20 if arrival_feats else 0)
         self.QE = FiLMHead(q_in, hidden_q, output_dim)
         self.QN = FiLMHead(q_in, hidden_q, output_dim)
         self.QZ = FiLMHead(q_in, hidden_q, output_dim)
@@ -240,6 +250,14 @@ class MIFNO_ND_3D(nn.Module):
         L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods '''
         B = x.shape[0]
         s = s.reshape(B, -1)
+        t_arr = None
+        if self.arrival_feats:    # dimensionless travel times: lengths in reference wavelengths, slowness in 1/V0
+            src = torch.stack([s[:, 0] * L_over_lam[:, 0], s[:, 1] * L_over_lam[:, 1], -s[:, 2] * L_over_lam[:, 2]], -1)
+            tp, ts = travel_times(torch.exp(x[..., 0].float()), src.float(), L=L_over_lam.float(), rec_order='yx')
+            t_arr = torch.stack([tp, ts], -1).to(x.dtype)                                    # (B, Y, X, 2) periods
+        if self.geo_yx:
+            x = x.transpose(1, 2)
+            L_over_lam = L_over_lam[:, [1, 0, 2]]
         grid = self.get_grid(x.shape, L_over_lam, x.device)
         x = self.P(torch.cat((x, grid), dim=-1)).permute(0, 4, 1, 2, 3)
         if self.padding != 0:
@@ -265,13 +283,19 @@ class MIFNO_ND_3D(nn.Module):
         if self.padding != 0:
             y = y[..., :-self.padding, :-self.padding, :]
 
-        y = self.resample_time(y, T_out)
+        if self.spectral_head:      # heads on the native grid of the trunk, resampled at the end
+            dt_head = T_out * dt_hat / y.shape[-1]
+        else:
+            y = self.resample_time(y, T_out)
+            dt_head = dt_hat
         yf = y.permute(0, 2, 3, 4, 1)                                    # (B, X, Y, T, 3w)
         X, Y, T = yf.shape[1:4]
         if self.use_time_features:
-            tf = self.time_features(T, dt_hat, yf.device)                # (B, T, F)
+            tf = self.time_features(T, dt_head, yf.device)               # (B, T, F)
             tf = tf[:, None, None, :, :].expand(B, X, Y, T, tf.shape[-1])
             yf = torch.cat((yf, tf), dim=-1)
+        if self.arrival_feats:
+            yf = torch.cat((yf, arrival_features(t_arr, T, dt_head)), dim=-1)
 
         if self.use_film:
             gb = self.film(sc).reshape(B, 3, 2, self.hidden_q)
@@ -284,4 +308,7 @@ class MIFNO_ND_3D(nn.Module):
         if self.amp_head:
             g = self.gain(y, sc).exp()[:, :, :, None, :]                 # (B, X, Y, 1, 3)
             uE, uN, uZ = uE * g[..., 0:1], uN * g[..., 1:2], uZ * g[..., 2:3]
+        if self.spectral_head:      # exact band-limited resampling to T_out over the same window (periods)
+            W = float(T_out * dt_hat.reshape(-1)[0])
+            uE, uN, uZ = (bandlimit_resample(u_[..., 0], T_out, W, self.f_cut)[..., None] for u_ in (uE, uN, uZ))
         return uE, uN, uZ

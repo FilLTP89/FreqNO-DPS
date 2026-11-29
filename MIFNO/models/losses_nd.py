@@ -168,13 +168,53 @@ def h1_loss(p, t):
     return out / 4
 
 
+def band_loss(p, t, dt_hat=0.1, df=0.1, f_top=1.0, rel_floor=1e-3):
+    ''' v3: per-band relative complex spectral error. Bands of width df (periods^-1, 0.1 = 0.5 Hz at fmax 5 Hz) up to
+    f_top: sqrt(sum |P - T|^2 / sum |T|^2) over the receivers and frequencies of a band, averaged over the bands that
+    hold at least rel_floor of the strongest band's energy. Phase-aware, and every band counts equally, so the
+    relative error after convolution with any source time function stays the same. '''
+    n = p.shape[3]
+    P = torch.fft.rfft(p[..., 0].float(), dim=3)
+    Tf = torch.fft.rfft(t[..., 0].float(), dim=3)
+    f = torch.arange(P.shape[3], device=p.device, dtype=torch.float32) / (n * dt_hat)
+    e = (P - Tf).abs() ** 2
+    r = Tf.abs() ** 2
+    E, R = [], []
+    lo = 0.0
+    while lo < f_top - 1e-9:
+        m = (f >= lo) & (f < lo + df)
+        if m.any():
+            E.append(e[..., m].sum(dim=(1, 2, 3)))
+            R.append(r[..., m].sum(dim=(1, 2, 3)))
+        lo += df
+    E, R = torch.stack(E, 1), torch.stack(R, 1)
+    valid = (R > rel_floor * R.max(dim=1, keepdim=True).values).float()
+    return (torch.sqrt(E / (R + 1e-30)) * valid).sum() / valid.sum().clamp(min=1.)
+
+
+def agc_loss(p, t, win=25, floor=0.1):
+    ''' v3: relative L1 after automatic gain control. The error at each time is divided by the running RMS of the
+    true trace (window win samples, odd), floored at floor x the trace's largest running RMS: late arrivals and far
+    receivers count as much as the main pulse. Mean over samples of sum(|p - t| w) / sum(|t| w). '''
+    tt, pp = t[..., 0], p[..., 0]
+    B, X, Y, n = tt.shape
+    env = torch.sqrt(F.avg_pool1d((tt.float() ** 2).reshape(-1, 1, n), win, stride=1, padding=win // 2,
+                                  count_include_pad=False)).reshape(B, X, Y, -1)[..., :n]
+    w = 1.0 / (env + floor * env.amax(dim=-1, keepdim=True) + 1e-12)
+    num = ((pp - tt).abs() * w).sum(dim=(1, 2, 3))
+    den = (tt.abs() * w).sum(dim=(1, 2, 3)) + 1e-12
+    return (num / den).mean()
+
+
 def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scales=None, w_env=0., env_win=16,
               w_global=1., w_bsp=0., dt_hat=0.1, w_corr=0., corr_lag=1, corr_centre='pair',
-              w_causal=0., causal_eps=5., causal_chunks=32, w_h1=0.):
+              w_causal=0., causal_eps=5., causal_chunks=32, w_h1=0., w_band=0., band_df=0.1, w_agc=0., agc_win=25,
+              agc_floor=0.1):
     ''' pred, targ: tuples (E, N, Z). scales: optional (B, 3) per-sample, per-component amplitude used instead
     of the mean |targ| of the window (time-cropped training: a window that ends before the main arrivals
     must not get an enormous weight). Returns (total, dict of the four terms summed over components) '''
-    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0., 'bsp': 0., 'corr': 0., 'causal': 0., 'h1': 0.}
+    terms = {'global': 0., 'trace': 0., 'dt': 0., 'stft': 0., 'env': 0., 'bsp': 0., 'corr': 0., 'causal': 0., 'h1': 0.,
+             'band': 0., 'agc': 0.}
     for c, (p, t) in enumerate(zip(pred, targ)):
         sc = None if scales is None else scales[:, c]
         terms['global'] = terms['global'] + rel_global(p, t, sc)
@@ -192,11 +232,15 @@ def objective(pred, targ, w_trace=0., w_dt=0., w_stft=0., trace_floor=0.1, scale
             terms['causal'] = terms['causal'] + causal_loss(p, t, causal_chunks, causal_eps, trace_floor, sc)
         if w_h1 > 0:
             terms['h1'] = terms['h1'] + h1_loss(p, t)
+        if w_band > 0:
+            terms['band'] = terms['band'] + band_loss(p, t, dt_hat, band_df)
+        if w_agc > 0:
+            terms['agc'] = terms['agc'] + agc_loss(p, t, agc_win, agc_floor)
     if w_corr > 0:                  # all components together: the snapshot is the 3-component surface wavefield
         terms['corr'] = corr_loss(torch.cat(pred, -1), torch.cat(targ, -1), corr_lag, corr_centre)
     total = (w_global * terms['global'] + w_trace * terms['trace'] + w_dt * terms['dt'] + w_stft * terms['stft']
              + w_env * terms['env'] + w_bsp * terms['bsp'] + w_corr * terms['corr'] + w_causal * terms['causal']
-             + w_h1 * terms['h1'])
+             + w_h1 * terms['h1'] + w_band * terms['band'] + w_agc * terms['agc'])
     return total, terms
 
 

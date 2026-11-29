@@ -25,7 +25,7 @@ from losses_nd import BandStats
 from scaling import HEMEWS_DEFAULTS, compute_scales
 from dataloaders import norm_constant_distance_Vs
 from augment import d4_transform, ALL_D4
-from nd_io import load_nd, load_vanilla
+from nd_io import load_nd, load_vanilla, apply_stf
 from mifno_nd_model import MIFNO_ND_3D
 
 p = argparse.ArgumentParser()
@@ -92,7 +92,7 @@ class ND:
             ss.append(np.concatenate([b['s'] / np.array([L, L, -L]), b['M'] / sc['M0']])[None])
             Us.append(sc['U']); cs.append(sc['cond']); Ls.append(sc['L_over_lam']); ds.append(sc['dt_hat'])
         t = lambda v: torch.as_tensor(np.array(v), dtype=torch.float32, device=dev)
-        out = self.m(t(xs), t(ss), t(cs), t(Ls), t(ds), T_out=n_out(T_w, k))
+        out = apply_stf(self.m, self.m(t(xs), t(ss), t(cs), t(Ls), t(ds), T_out=n_out(T_w, k)), t(ds))
         return torch.stack([o[..., 0] for o in out], 1).cpu().numpy() * np.array(Us)[:, None, None, None, None]
 
 
