@@ -104,7 +104,8 @@ class MIFNO_ND_3D(nn.Module):
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
                  n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0,
-                 time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2):
+                 time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2,
+                 green_heads=0):
         super().__init__()
         # v3 options. geo_yx: the geology arrays are [x, y, z] but the receiver grids [y, x] (HEMEWS convention,
         # verified with travel times): transpose the geology to the receiver layout before the first layer.
@@ -112,6 +113,11 @@ class MIFNO_ND_3D(nn.Module):
         # as time measured from each receiver's arrivals. spectral_head: heads on the native time grid, then exact
         # band-limited resampling (below f_cut periods^-1) to the requested length: any dt / shorter window is exact.
         self.geo_yx, self.arrival_feats, self.spectral_head, self.f_cut = geo_yx, arrival_feats, spectral_head, f_cut
+        # green_heads = n > 0: neural Green's function, linear in the source. The source branch and FiLM see the source
+        # position (+ conditioning) only; each head returns n basis channels (6 unit moment-tensor components, then 3
+        # force directions) and the output is their combination with the source vector s[3:3+n]: exact superposition and
+        # sign symmetry, any mechanism (or force) from one evaluation of the trunk.
+        self.green_heads = int(green_heads)
         self.grad_ckpt = False   # runtime option (train.py @grad_ckpt): recompute each Fourier layer in backward
         self.hfs_patch = int(hfs_patch)
         self.amp_head = amp_head
@@ -163,7 +169,8 @@ class MIFNO_ND_3D(nn.Module):
         bi = branching_index - 1
         self.D1s, self.D2s, self.D3s = self.list_D1[bi], self.list_D2[bi], self.list_D3[bi]
         self.T1, self.T2, self.T3 = 2 * list_M1[bi], 2 * list_M2[bi], 2 * list_M3[bi]
-        self.MLP1 = nn.Sequential(nn.Linear(source_dim + cond_dim, 128), nn.ReLU(),
+        src_in = 3 if self.green_heads else source_dim
+        self.MLP1 = nn.Sequential(nn.Linear(src_in + cond_dim, 128), nn.ReLU(),
                                   nn.Linear(128, self.T1 * self.T2))
         self.Conv2 = nn.Sequential(nn.Conv2d(1, 8, kernel_size=3, padding='same'), nn.ReLU(),
                                    nn.Conv2d(8, self.T3, kernel_size=3, padding='same'))
@@ -173,17 +180,18 @@ class MIFNO_ND_3D(nn.Module):
 
         # Q heads with time index and FiLM
         q_in = 3 * width + ((1 + 2 * n_time_freqs) if time_features else 0) + (20 if arrival_feats else 0)
-        self.QE = FiLMHead(q_in, hidden_q, output_dim)
-        self.QN = FiLMHead(q_in, hidden_q, output_dim)
-        self.QZ = FiLMHead(q_in, hidden_q, output_dim)
+        head_out = self.green_heads if self.green_heads else output_dim
+        self.QE = FiLMHead(q_in, hidden_q, head_out)
+        self.QN = FiLMHead(q_in, hidden_q, head_out)
+        self.QZ = FiLMHead(q_in, hidden_q, head_out)
         if use_film:
-            self.film = nn.Sequential(nn.Linear(cond_dim + source_dim, 128), nn.GELU(),
+            self.film = nn.Sequential(nn.Linear(cond_dim + src_in, 128), nn.GELU(),
                                       nn.Linear(128, 3 * 2 * hidden_q))
             nn.init.zeros_(self.film[-1].weight)   # identity modulation at initialisation
             nn.init.zeros_(self.film[-1].bias)
         self.hidden_q = hidden_q
         if amp_head:
-            self.gain = GainHead(3 * width, hidden_q, cond_dim + source_dim)
+            self.gain = GainHead(3 * width, hidden_q, cond_dim + src_in)
 
     # ---------------------------------------------------------------- encodings
     def get_grid(self, shape, L_over_lam, device):
@@ -273,7 +281,7 @@ class MIFNO_ND_3D(nn.Module):
             r = float((T_out * dt_hat / self.t_hat_ref).mean())     # one window length per batch
             for i in self.time_layers:
                 self.spectral_layers[i].tscale = r
-        sc = torch.cat((s, cond), dim=-1)
+        sc = torch.cat((s[:, :3] if self.green_heads else s, cond), dim=-1)
         s1 = self.MLP1(sc).reshape(B, 1, self.T1, self.T2)
         s3 = self.modif_dim_source(self.Conv3(self.Conv2(s1).unsqueeze(1)))
         y = torch.cat((x + s3, x - s3, x * s3), dim=1)
@@ -305,6 +313,9 @@ class MIFNO_ND_3D(nn.Module):
         uE = self.QE(yf, *mods[0])
         uN = self.QN(yf, *mods[1])
         uZ = self.QZ(yf, *mods[2])
+        if self.green_heads:        # combine the basis Green's functions with the unit source vector
+            w = s[:, 3:3 + self.green_heads][:, None, None, None, :]
+            uE, uN, uZ = ((u_ * w).sum(-1, keepdim=True) for u_ in (uE, uN, uZ))
         if self.amp_head:
             g = self.gain(y, sc).exp()[:, :, :, None, :]                 # (B, X, Y, 1, 3)
             uE, uN, uZ = uE * g[..., 0:1], uN * g[..., 1:2], uZ * g[..., 2:3]

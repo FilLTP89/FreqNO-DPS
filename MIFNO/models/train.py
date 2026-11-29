@@ -127,6 +127,9 @@ parser.add_argument('@arrival_features', action='store_true', help="v3: P/S trav
 parser.add_argument('@spectral_head', action='store_true', help="v3: heads on the native time grid, exact band-limited resampling to the output length")
 parser.add_argument('@f_cut', type=float, default=1.2, help="v3: band limit of the spectral head, periods^-1 (1.2 = 6 Hz at fmax 5 Hz)")
 parser.add_argument('@stf_layer', type=str, default='', help="v3: source time function file; the network predicts the Green's function and the output is convolved with this source and the 5 Hz filtfilt Butterworth (v3_ops.OutputLayer)")
+parser.add_argument('@green_heads', type=int, default=0, help="v3: neural Green's function heads, linear in the source (6: moment tensor; 9: + forces; 0 = off)")
+parser.add_argument('@source_basis', action='store_true', help="v3: source vector [position, unit moment (6), unit force (3)] (point forces allowed; use @green_heads 9)")
+parser.add_argument('@scale_stats_force', type=str, default='', help="v3: npz with c_ref_F for point forces (compute_scale_stats.py --force)")
 parser.add_argument('@fmax', type=float, default=5.0, help="v3: fmax (Hz) of the data, to convert dt_hat to seconds for the output layer")
 parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
 parser.add_argument('@optimizer', type=str, default='adam', choices=['adam', 'soap'], help="Adam, or SOAP (third_party/soap.py)")
@@ -212,10 +215,13 @@ if __name__ == '__main__':
         c_ref = float(np.load(options['scale_stats'])['c_ref'])
 
     if is_nd:
+        c_ref_F = float(np.load(options['scale_stats_force'])['c_ref']) if options['scale_stats_force'] else 1.0
         train_data = GeologyTracesSourceDatasetND(options['dir_data_train'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
-                                                  S_out=S_out, N=Ntrain, c_ref=c_ref, augment=options['augment'])
+                                                  S_out=S_out, N=Ntrain, c_ref=c_ref, augment=options['augment'],
+                                                  source_basis=options['source_basis'], c_ref_F=c_ref_F)
         val_data = GeologyTracesSourceDatasetND(options['dir_data_val'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
-                                                S_out=S_out, N=Nval, c_ref=c_ref)
+                                                S_out=S_out, N=Nval, c_ref=c_ref, source_basis=options['source_basis'],
+                                                c_ref_F=c_ref_F)
         with h5py.File(val_data.all_files[0], 'r') as _f:
             data_dt = float(_f.attrs.get('dt', 0.02))     # stored time step (HEMEWS 0.02 s, new SEM3D sets 0.01 s)
     else:
@@ -311,7 +317,7 @@ if __name__ == '__main__':
         branching_index = options['branching_index']
         input_dim = 1   # log(Vs/V0); coordinates are built inside the model
         output_dim = 1
-        source_dim = 9  # normalised position + unit moment tensor
+        source_dim = 12 if options['source_basis'] else 9   # position + unit moment tensor (+ unit force)
         model = MIFNO_ND_3D(list_D1, list_D2, list_D3, list_M1, list_M2, list_M3, dv,
                             output_dim=output_dim, source_dim=source_dim, cond_dim=COND_DIM,
                             branching_index=branching_index, n_layers=nlayers, padding=padding,
@@ -321,7 +327,7 @@ if __name__ == '__main__':
                             amp_head=options['amp_head'], hfs_patch=options['hfs_patch'],
                             time_modes_physical=options['time_modes_physical'], t_hat_ref=options['t_hat_ref'],
                             geo_yx=options['geo_yx'], arrival_feats=options['arrival_features'],
-                            spectral_head=options['spectral_head'], f_cut=options['f_cut'])
+                            spectral_head=options['spectral_head'], f_cut=options['f_cut'], green_heads=options['green_heads'])
         model.grad_ckpt = options['grad_ckpt']
 
     if model_type == 'FFNO':
@@ -378,6 +384,8 @@ if __name__ == '__main__':
                                            'arrival features':options['arrival_features'] if is_nd else None,
                                            'spectral head':options['spectral_head'] if is_nd else None,
                                            'f cut':options['f_cut'] if is_nd else None,
+                                           'green heads':options['green_heads'] if is_nd else None,
+                                           'source basis':options['source_basis'] if is_nd else None,
                                            'stf layer':options['stf_layer'] if is_nd else None,
                                            'fmax':options['fmax'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,

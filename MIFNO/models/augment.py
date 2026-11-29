@@ -42,3 +42,16 @@ def d4_transform(a, s, moment, uE, uN, uZ, flipE=False, flipN=False, swap=False,
 
 
 ALL_D4 = [(fe, fn, sw) for fe in (False, True) for fn in (False, True) for sw in (False, True)]
+
+
+def d4_force(f, flipE=False, flipN=False, swap=False):
+    """ the same symmetries for a force vector (x = E, y = N, z up): mirror E flips f_E, mirror N flips f_N,
+    swap exchanges f_E and f_N (applied in that order, as d4_transform) """
+    f = np.array(f, dtype=np.float64)
+    if flipE:
+        f[0] = -f[0]
+    if flipN:
+        f[1] = -f[1]
+    if swap:
+        f[0], f[1] = f[1], f[0]
+    return f

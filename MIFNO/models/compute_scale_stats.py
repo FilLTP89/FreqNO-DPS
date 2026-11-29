@@ -9,12 +9,13 @@ usage: python compute_scale_stats.py <dir_data_train> [--n 3000] [--out scale_st
 import argparse, glob, os
 import numpy as np
 import h5py
-from scaling import read_meta, compute_scales
+from scaling import read_meta, compute_scales, compute_scales_force
 
 p = argparse.ArgumentParser()
 p.add_argument('dir_data', nargs='+')
 p.add_argument('--n', type=int, default=3000)
 p.add_argument('--out', default='scale_stats.npz')
+p.add_argument('--force', action='store_true', help='point-force samples: c_ref_F of scaling.compute_scales_force')
 args = p.parse_args()
 
 files = []
@@ -31,7 +32,12 @@ for fn in files:
         s = f['s'][:].astype(np.float64)
         m = f['moment'][:].astype(np.float64)
         u = np.stack([f[k][:] for k in ('uE', 'uN', 'uZ')])
-    sc = compute_scales(a, s, m, meta, c_ref=1.0)
+    if args.force:
+        with h5py.File(fn, 'r') as f:
+            F0 = float(f.attrs['force_amplitude'])
+        sc = compute_scales_force(a, s, F0, meta, c_ref_F=1.0)
+    else:
+        sc = compute_scales(a, s, m, meta, c_ref=1.0)
     amp.append(np.abs(u).mean())
     U.append(sc['U'])
     old.append(1e-8 * sc['Vsrc'] ** 2 * np.sqrt((1e-3 * s[2]) ** 2 + (1e-3 * meta['Lx'] / 4) ** 2))

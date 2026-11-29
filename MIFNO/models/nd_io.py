@@ -22,7 +22,8 @@ def load_nd(ckpt, arch, device='cpu'):
                         time_modes_physical=bool(ar.get('time modes physical') or False),
                         t_hat_ref=float(sc.get('t_hat_ref') or 32.0),
                         geo_yx=bool(ar.get('geo yx') or False), arrival_feats=bool(ar.get('arrival features') or False),
-                        spectral_head=bool(ar.get('spectral head') or False), f_cut=float(ar.get('f cut') or 1.2))
+                        spectral_head=bool(ar.get('spectral head') or False), f_cut=float(ar.get('f cut') or 1.2),
+                        green_heads=int(ar.get('green heads') or 0))
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']

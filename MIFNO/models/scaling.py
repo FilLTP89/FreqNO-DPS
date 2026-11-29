@@ -78,6 +78,16 @@ def compute_scales(a, s, moment, meta, c_ref=1.0):
                 dt_hat=np.float32(dt_hat), cond=cond)
 
 
+def compute_scales_force(a, s, F0, meta, c_ref_F=1.0):
+    """Point force of amplitude F0 (N) at s: same conditioning as compute_scales, and the velocity scale
+    U = c_ref_F * F0 * fmax / (rho * Vs_src^0.5 * V0^1.5 * R)   (far-field force amplitude ~ F0 fmax / (rho V^2 R)),
+    linear in F0. For sources at the free surface R = Lx / 4."""
+    sc = compute_scales(a, s, None, meta, c_ref=1.0)
+    sc['U'] = c_ref_F * F0 * meta['fmax'] / (meta['rho'] * sc['Vsrc'] ** 0.5 * sc['V0'] ** 1.5 * sc['R'])
+    sc['F0'] = float(F0)
+    return sc
+
+
 def to_physical(u_hat, U):
     """Dimensionless network output -> physical units. U: (B,) tensor or array."""
     shape = (-1,) + (1,) * (u_hat.ndim - 1)

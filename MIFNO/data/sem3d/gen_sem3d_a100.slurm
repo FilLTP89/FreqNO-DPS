@@ -28,6 +28,6 @@ for ((j = 0; j < PER; j++)); do
     [ -f $OUT/$SPLIT/$name ] || [ -f $OUT/$SPLIT/rejected/$name ] && continue
     mkdir $OUT/$SPLIT/.claims/$row 2>/dev/null || continue      # shared with the H100 dev chain
     python $D/gen_sample.py --build $BUILD --row $row --pipeline $PIPE --sim-time $SIMT \
-        --pml-material $PMLMAT --mpml $MPML --pml-layers $NPML --nsolids $NSOL ${STF:+--stf $STF} --ngll $NGLL ${SEED0:+--seed $((SEED0 + row))} $( [ "$SRCWIDE" = 1 ] && echo --src-wide ) \
+        --pml-material $PMLMAT --mpml $MPML --pml-layers $NPML --nsolids $NSOL ${STF:+--stf $STF} --ngll $NGLL ${SEED0:+--seed $((SEED0 + row))} $( [ "$SRCWIDE" = 1 ] && echo --src-wide ) ${GEN_EXTRA:-} \
         --case $JOBSCRATCH/c --out $OUT/$SPLIT/$name || echo "row $row -> exit $?"
 done

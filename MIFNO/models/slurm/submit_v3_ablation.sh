@@ -6,6 +6,7 @@
 #   B2  B1 + spectral head (exact band-limited output) + source-time-function output layer (Green's function)
 #   B3  B2 + per-band complex spectral loss         B4  B2 + AGC loss         B5  B2 + arrival-relative time features
 #   B6  B2 + band loss + AGC loss + arrival features
+#   B7  B2 + neural Green's function heads, linear in the moment tensor (@green_heads 6)
 set -euo pipefail
 S=$SCRATCH/SEM3D_T1000_r130_g7
 STF=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/data/sem3d/stf/ramp_rise130ms.txt
@@ -19,6 +20,7 @@ declare -A X=(
   [B4]="$V2 @w_agc 0.5"
   [B5]="$V2 @arrival_features"
   [B6]="$V2 @w_band 1 @w_agc 0.5 @arrival_features"
+  [B7]="$V2 @green_heads 6"
 )
 for run in "$@"; do
     [ -n "${X[$run]+x}" ] || { echo "unknown run $run"; exit 1; }

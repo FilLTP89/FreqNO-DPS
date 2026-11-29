@@ -181,6 +181,11 @@ def main():
                     help='redraw the source position uniformly over x, y in [450, 9150] m and depth in [150, 9300] m\n'
                          '(seeded by --seed; the mechanism stays that of the metadata row): covers where finite faults lie')
     ap.add_argument('--src-xyz', type=float, nargs=3, default=None, help='source position override (m, z < 0)')
+    ap.add_argument('--force', action='store_true',
+                    help='point force at the free surface instead of the moment tensor (FWI-type sources): position\n'
+                         'uniform over x, y in [150, 9450] m at z = -1 m (receiver depth), direction uniform on the sphere,\n'
+                         'amplitude FORCE_AMP N, same source time function (seeded by --seed); --src-xyz / --force-dir override')
+    ap.add_argument('--force-dir', type=float, nargs=3, default=None, help='force direction (normalised)')
     ap.add_argument('--fault', default=None,
                     help='directory written by fault/make_rik_event.py: the point source is replaced by the RIK extended\n'
                          'source (fault_kine.h5, fault_moment.h5); use the row, --seed and --pipeline of the sample it was built on')
@@ -203,9 +208,17 @@ def main():
 
     layers = W.read_layers(os.path.join(DATA, 'metadata_materials.tab'), args.row)
     source = W.read_source(os.path.join(DATA, 'source_properties.tab'), args.row)
+    FORCE_AMP = 1.0e10            # N: velocities of the same order as the moment-tensor data
+    force_dir = None
+    if args.force:
+        rs = np.random.default_rng(seed + 54321)
+        source['x'], source['y'] = (float(v) for v in rs.uniform(150.0, 9450.0, 2))
+        source['z'] = -1.0
+        v = np.array(args.force_dir, dtype=float) if args.force_dir is not None else rs.normal(size=3)
+        force_dir = v / np.linalg.norm(v)
     if args.src_xyz is not None:
         source['x'], source['y'], source['z'] = args.src_xyz
-    elif args.src_wide:
+    elif args.src_wide and not args.force:
         rs = np.random.default_rng(seed + 12345)
         source['x'], source['y'] = (float(v) for v in rs.uniform(450.0, 9150.0, 2))
         source['z'] = -float(rs.uniform(150.0, 9300.0))
@@ -216,6 +229,14 @@ def main():
     W.write_sensors(os.path.join(case, 'sensors.txt'))
     shutil.copyfile(args.stf or os.path.join(V2, G.SOURCE_FILE), os.path.join(case, G.SOURCE_FILE))
     W.write_input_spec(os.path.join(case, 'input.spec'), f'row{args.row}_{args.pipeline}', source, False, args.ngll)
+    if args.force:              # moment tensor -> point force (SEM3D type impulse, direction dir, amplitude in N)
+        import re
+        spec = open(os.path.join(case, 'input.spec')).read()
+        spec, n1 = re.subn(r'type\s*=\s*moment;', 'type = impulse;', spec, count=1)
+        spec, n2 = re.subn(r'\n\s*moment\s*=[^;]*;', (f'\n\tdir = {force_dir[0]:.8f} {force_dir[1]:.8f} {force_dir[2]:.8f};'
+                                                     f'\n\tamplitude = {FORCE_AMP:.6e};'), spec, count=1)
+        assert n1 == 1 and n2 == 1, 'moment source block not found in input.spec'
+        open(os.path.join(case, 'input.spec'), 'w').write(spec)
     fault_ev = None
     if args.fault:              # extended source: drop the point-source block, point SEM3D to the fault files
         import re, json as _json
@@ -300,7 +321,9 @@ def main():
         f.create_dataset('a', data=a)
         f.create_dataset('s', data=np.array([source['x'], source['y'], source['z']], dtype=np.float32))
         f.create_dataset('angle', data=np.array([source['strike'], source['dip'], source['rake']], dtype=np.float32))
-        f.create_dataset('moment', data=m)
+        f.create_dataset('moment', data=m if not args.force else np.zeros(6, np.float32))
+        if args.force:
+            f.create_dataset('force', data=force_dir.astype(np.float32))      # unit direction; amplitude in attrs
         for c, v in u.items():
             f.create_dataset(c, data=v)
         f.attrs.update(dict(Lx=G.XMAX - G.XMIN, Ly=G.YMAX - G.YMIN, Lz=G.ZMAX - G.ZMIN, dt=1.0 / G.OUT_FS,
@@ -310,6 +333,8 @@ def main():
                             t_start=G.OUTPUT_T0, nsolids=G.NSOLIDS, mpml=args.mpml, ngll=args.ngll,
                             stf=os.path.basename(args.stf) if args.stf else G.SOURCE_FILE,
                             src_wide=bool(args.src_wide),
+                            source_type='force' if args.force else ('fault' if args.fault else 'moment'),
+                            force_amplitude=FORCE_AMP if args.force else 0.0,
                             fault=bool(args.fault), fault_mw=float(fault_ev['mw']) if fault_ev else 0.0,
                             fault_M0=float(fault_ev['M0']) if fault_ev else 0.0, fault_dir=os.path.abspath(args.fault) if args.fault else '',
                             qc_ok=ok, qc_late_ratio=late_ratio, qc_finite=finite,

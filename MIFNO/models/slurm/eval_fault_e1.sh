@@ -1,0 +1,3 @@
+#!/bin/bash
+python eval_fault.py --events $SCRATCH/SEM3D_fault_test/ev_129000 --out_dir ../logs/figures/fault \
+  --model "nd:E1 (point sources, 0.56 s source)=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/logs/models/bestmodel-MIFNO_ND3D-moment-dv32-16layers-S32-T320-learningrate0p0016-Ntrain6000-batchsize8-normedsource-nd-tf16-cf0-film-s1280-e1-notf-epochs120.pt,/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/logs/models/architecture-MIFNO_ND3D-moment-dv32-16layers-S32-T320-learningrate0p0016-Ntrain6000-batchsize8-normedsource-nd-tf16-cf0-film-s1280-e1-notf-epochs120.json,/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/data/sem3d/stf/ramp_rise560ms.txt"

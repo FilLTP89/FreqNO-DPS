@@ -17,6 +17,6 @@ D=/lustre/fswork/projects/rech/yuw/upz57sx/FreqNO-DPS/MIFNO/data/sem3d
 OUT=${OUT:-$SCRATCH/SEM3D_pilot_stf}
 for r in $ROWS; do
     python $D/gen_sample.py --build ${BUILD:-$WORK/build/openacc/release-2025-rf} --row $r --pipeline ${PIPE:-rf} --sim-time ${SIMT:-12.8} \
-        --pml-layers 3 --nsolids 0 --mpml 0.1 --stf $STF --ngll $NGLL --case $JOBSCRATCH/c --out $OUT/${TAG}_$r.h5 \
+        --pml-layers 3 --nsolids 0 --mpml 0.1 --stf $STF --ngll $NGLL ${SEED0:+--seed $((SEED0 + r))} ${EXTRA:-} --case $JOBSCRATCH/c --out $OUT/${TAG}_$r.h5 \
         || echo "row $r -> exit $?"
 done
