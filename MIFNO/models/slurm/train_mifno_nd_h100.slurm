@@ -39,7 +39,7 @@ NTRAIN=${NTRAIN:-27000}; NVAL=${NVAL:-2000}   # other datasets (SEM3D sets): siz
 TRAIN_DIR=${TRAIN_DIR:-}; VAL_DIR=${VAL_DIR:-}; T_OUT=${T_OUT:-320}
 D3_TAIL=${D3_TAIL:-}; M3_TAIL=${M3_TAIL:-}      # last 4 layers (time axis): sizes and modes
 NLAYERS=${NLAYERS:-16}       # Fourier layers (>= 8)
-export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL NLAYERS
+export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL NLAYERS D3_FULL M3_FULL
 # GPUs of this job (sbatch --gres=gpu:N, kept by resubmits). Fewer than 4 GPUs: gradient accumulation keeps the
 # global batch of 4 x 8 samples (same learning rate and schedule), so a chain may change shape between jobs.
 NGPU=${SLURM_GPUS_ON_NODE:-4}; ACCUM=$(( 4 / NGPU > 1 ? 4 / NGPU : 1 ))
@@ -71,6 +71,9 @@ LIST_D12="$(printf '32 %.0s' $(seq $NLAYERS))"
 LIST_M12="$(printf '16 %.0s' $(seq $NLAYERS))"
 LIST_D3="$(printf '32 %.0s' $(seq $((NLAYERS - 4))))${D3_TAIL:-64 128 256 320}"
 LIST_M3="$(printf '16 %.0s' $(seq $((NLAYERS - 4))))${M3_TAIL:-16 32 $MT $MT}"   # layer N-3 sees 64 time samples: <= 33 modes
+# full override of the third-axis sizes and modes (one value per layer), e.g. a latent third axis wider than the depth grid
+[ -n "${D3_FULL:-}" ] && LIST_D3="$D3_FULL"
+[ -n "${M3_FULL:-}" ] && LIST_M3="$M3_FULL"
 
 if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz

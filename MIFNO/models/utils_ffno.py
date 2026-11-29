@@ -131,6 +131,10 @@ class FactorizedSpectralConv3d(nn.Module):
         x_ftz = torch.fft.rfft(x, dim=-1, norm='ortho')
         out_ft = x_ftz.new_zeros(B, self.out_dim, self.D1, self.D2, self.D3 // 2 + 1)
         wz, mz = torch.view_as_complex(self.fourier_weight[2]), self.modes_z
+        if self.tscale is None or self.tscale == 1.0:
+            # never use more modes than the input or the output resolves (e.g. 32-sample depth axis -> 17 frequencies)
+            mz = min(self.modes_z, S3 // 2 + 1, self.D3 // 2 + 1)
+            wz = wz[..., :mz]
         if self.tscale is not None and self.tscale != 1.0:
             # third axis = a time window r times the reference one: mode k is the physical frequency k / r
             # of the reference grid, so keep the same physical band (round(mz r) modes) and interpolate the
