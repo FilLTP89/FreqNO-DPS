@@ -92,3 +92,35 @@ def to_physical(u_hat, U):
     """Dimensionless network output -> physical units. U: (B,) tensor or array."""
     shape = (-1,) + (1,) * (u_hat.ndim - 1)
     return u_hat * U.reshape(shape)
+
+
+def model_inputs(a, s, meta, moment=None, force_amp=None, force=None, c_ref=1.0, c_ref_F=1.0, fixed=False,
+                 source_basis=False):
+    """Inputs of MIFNO_ND for one sample, in one place (datasets and evaluation scripts).
+    fixed=False: non-dimensional (per-sample V0, wavelengths, conditioning, U from compute_scales / _force).
+    fixed=True ("vanilla" twin): the same network with fixed dimensional normalisation: velocities relative to V_REF,
+      coordinates relative to the HEMEWS wavelength, zero conditioning, U = c M0 fmax / (rho V_REF^3 Lx/4)
+      (forces: c_F F0 fmax / (rho V_REF^2 Lx/4)), i.e. linear in the source but without similarity scaling.
+    Returns dict(a_in (X,Y,Z,1), s_vec (1, 9 or 12), U, cond, L_over_lam, dt_hat)."""
+    is_force = force is not None
+    sc = compute_scales_force(a, s, force_amp, meta, c_ref_F) if is_force else compute_scales(a, s, moment, meta, c_ref)
+    V0 = V_REF if fixed else sc['V0']
+    a_in = np.log(np.asarray(a, dtype=np.float64) / V0)[..., None].astype(np.float32)
+    pos = np.asarray(s, dtype=np.float64) / np.array([meta['Lx'], meta['Ly'], -meta['Lz']])
+    if source_basis:
+        m_part = np.zeros(6) if is_force else np.asarray(moment, dtype=np.float64) / sc['M0']
+        f_part = np.asarray(force, dtype=np.float64) / np.linalg.norm(force) if is_force else np.zeros(3)
+        s_vec = np.concatenate([pos, m_part, f_part])[None].astype(np.float32)
+    else:
+        s_vec = np.concatenate([pos, np.asarray(moment, dtype=np.float64) / sc['M0']])[None].astype(np.float32)
+    if fixed:
+        R = meta['Lx'] / 4
+        if is_force:
+            U = c_ref_F * force_amp * meta['fmax'] / (meta['rho'] * V_REF ** 2 * R)
+        else:
+            U = c_ref * sc['M0'] * meta['fmax'] / (meta['rho'] * V_REF ** 3 * R)
+        cond = np.zeros_like(sc['cond'])
+        L_over_lam = (np.array([meta['Lx'], meta['Ly'], meta['Lz']]) * meta['fmax'] / V_REF).astype(np.float32)
+    else:
+        U, cond, L_over_lam = sc['U'], sc['cond'], sc['L_over_lam']
+    return dict(a_in=a_in, s_vec=s_vec, U=np.float32(U), cond=cond, L_over_lam=L_over_lam, dt_hat=sc['dt_hat'])

@@ -4,10 +4,10 @@ import torch
 from torch.utils.data import Dataset
 import h5py
 try:
-    from scaling import read_meta, compute_scales, compute_scales_force
+    from scaling import read_meta, compute_scales, compute_scales_force, model_inputs
     from augment import d4_transform, d4_force
 except ImportError:
-    from MIFNO.models.scaling import read_meta, compute_scales, compute_scales_force
+    from MIFNO.models.scaling import read_meta, compute_scales, compute_scales_force, model_inputs
     from MIFNO.models.augment import d4_transform, d4_force
 
 
@@ -258,10 +258,10 @@ class GeologyTracesSourceDatasetND(Dataset):
     Returns (a_in, uE_hat, uN_hat, uZ_hat, s_vec, U, cond, L_over_lam, dt_hat)
     '''
     def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, N=None, c_ref=1.0,
-                 augment=False, fixed_d4=None, d4_conv=None, source_basis=False, c_ref_F=1.0):
+                 augment=False, fixed_d4=None, d4_conv=None, source_basis=False, c_ref_F=1.0, fixed_scales=False):
         ''' source_basis (v3, Green's heads): source vector [position (3), unit moment tensor (6), unit force (3)], the
         unused part zero; samples with a 'force' dataset are point forces (U from scaling.compute_scales_force, c_ref_F) '''
-        self.source_basis, self.c_ref_F = source_basis, c_ref_F
+        self.source_basis, self.c_ref_F, self.fixed_scales = source_basis, c_ref_F, fixed_scales   # fixed: vanilla twin
         ''' augment: random symmetry of the square (D4, exact, see augment.py) at each access
         fixed_d4: (flipE, flipN, swap) applied to every sample (tests); d4_conv: dict(geo_order, moment_E) '''
         self.augment = augment
@@ -308,17 +308,10 @@ class GeologyTracesSourceDatasetND(Dataset):
 
         if force is not None:
             assert self.source_basis, 'point-force samples need source_basis (Green heads with 9 basis sources)'
-            sc = compute_scales_force(a, s_raw, F0, meta, c_ref_F=self.c_ref_F)
-        else:
-            sc = compute_scales(a, s_raw, moment, meta, c_ref=self.c_ref)
-        a_in = np.log(a / sc['V0'])[..., None].astype(np.float32)
-        pos = s_raw / np.array([meta['Lx'], meta['Ly'], -meta['Lz']])
-        if self.source_basis:
-            m_part = np.zeros(6) if force is not None else moment / sc['M0']
-            f_part = force / np.linalg.norm(force) if force is not None else np.zeros(3)
-            s_vec = np.concatenate([pos, m_part, f_part]).astype(np.float32)[None, :]
-        else:
-            s_vec = np.concatenate([pos, moment / sc['M0']]).astype(np.float32)[None, :]
+        mi = model_inputs(a, s_raw, meta, moment=moment, force_amp=F0, force=force, c_ref=self.c_ref, c_ref_F=self.c_ref_F,
+                          fixed=self.fixed_scales, source_basis=self.source_basis)
+        a_in, s_vec = mi['a_in'], mi['s_vec']
+        sc = dict(U=mi['U'], cond=mi['cond'], L_over_lam=mi['L_over_lam'], dt_hat=mi['dt_hat'])
         u_hat = [(ui / sc['U'])[..., None].astype(np.float32) for ui in u]
 
         return (a_in, u_hat[0], u_hat[1], u_hat[2], s_vec,

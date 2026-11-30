@@ -39,7 +39,7 @@ NTRAIN=${NTRAIN:-27000}; NVAL=${NVAL:-2000}   # other datasets (SEM3D sets): siz
 TRAIN_DIR=${TRAIN_DIR:-}; VAL_DIR=${VAL_DIR:-}; T_OUT=${T_OUT:-320}
 D3_TAIL=${D3_TAIL:-}; M3_TAIL=${M3_TAIL:-}      # last 4 layers (time axis): sizes and modes
 NLAYERS=${NLAYERS:-16}       # Fourier layers (>= 8)
-export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL NLAYERS D3_FULL M3_FULL
+export LR CLIP TAG DV MT EPOCHS INIT EXTRA_ARGS MODEL NTRAIN NVAL TRAIN_DIR VAL_DIR T_OUT D3_TAIL M3_TAIL NLAYERS D3_FULL M3_FULL SCALE_STATS
 # GPUs of this job (sbatch --gres=gpu:N, kept by resubmits). Fewer than 4 GPUs: gradient accumulation keeps the
 # global batch of 4 x 8 samples (same learning rate and schedule), so a chain may change shape between jobs.
 NGPU=${SLURM_GPUS_ON_NODE:-4}; ACCUM=$(( 4 / NGPU > 1 ? 4 / NGPU : 1 ))
@@ -63,7 +63,8 @@ cd $REPO/MIFNO/models
 mkdir -p $LOGS/models $LOGS/loss
 
 # Output scale constant c_ref (computed once from 3000 training samples)
-[ -f $LOGS/scale_stats.npz ] || python compute_scale_stats.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train --n 3000 --out $LOGS/scale_stats.npz
+SCALE_STATS=${SCALE_STATS:-$LOGS/scale_stats.npz}     # amplitude constant c_ref (v3 data: scale_stats_v3.npz)
+[ -f $SCALE_STATS ] || python compute_scale_stats.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train --n 3000 --out $SCALE_STATS
 
 # Architecture of launch_mifno.sh: NLAYERS layers (default 16, >= 8: branching at layer 4), last 4 lift the 3rd axis
 # from depth (32) to time (320)
@@ -77,7 +78,7 @@ LIST_M3="$(printf '16 %.0s' $(seq $((NLAYERS - 4))))${M3_TAIL:-16 32 $MT $MT}"  
 
 if [ "$SMOKE" = "1" ]; then
     python test_mifno_nd.py $DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_val $LOGS/scale_stats.npz
-    EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke"; WALL=0.4
+    EXTRA="@Ntrain 512 @Nval 128 @epochs 8 @additional_name -smoke$TAG"; WALL=0.4
 else
     EXTRA="@Ntrain $NTRAIN @Nval $NVAL @epochs $EPOCHS${TAG:+ @additional_name $TAG}"
     WALL=$(awk -v t=$TLH 'BEGIN {printf "%.2f", (t >= 10) ? t - 0.5 : t - 0.12}')
@@ -87,7 +88,7 @@ if [ "$MODEL" = "MIFNO" ]; then   # original model: HEMEWS-normalised inputs, di
 else
     SUFFIX="-nd-tf16-cf0-film"; MODEL_ARGS=""
 fi
-NAME="${MODEL}3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo $NTRAIN)-batchsize8-normedsource${SUFFIX}$( [ "$SMOKE" = "1" ] && echo -smoke || echo "$TAG")"
+NAME="${MODEL}3D-moment-dv${DV}-${NLAYERS}layers-S32-T320-learningrate${LR//./p}-Ntrain$( [ "$SMOKE" = "1" ] && echo 512 || echo $NTRAIN)-batchsize8-normedsource${SUFFIX}$( [ "$SMOKE" = "1" ] && echo "-smoke$TAG" || echo "$TAG")"
 LATEST=$LOGS/models/latest-$NAME.pt
 RESTART=""
 if [ -f "$LATEST" ]; then RESTART="@restart_model $LATEST"; echo "Resuming from $LATEST"
@@ -99,7 +100,7 @@ srun torchrun --standalone --nproc_per_node=$NGPU train.py \
     @list_D1 $LIST_D12 @list_D2 $LIST_D12 @list_D3 $LIST_D3 \
     @list_M1 $LIST_M12 @list_M2 $LIST_M12 @list_M3 $LIST_M3 \
     @learning_rate $LR @grad_clip $CLIP @batch_size 8 @source_orientation moment @normalize_source \
-    @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $LOGS/scale_stats.npz \
+    @n_time_freqs 16 @n_coord_freqs 0 @scale_stats $SCALE_STATS \
     @num_workers $NW @walltime_hours $WALL @accum_steps $ACCUM \
     @T_out $T_OUT \
     @dir_data_train ${TRAIN_DIR:-$DATA/HEMEWS3D_S32_Z32_T320_fmax5_rot0_train} \

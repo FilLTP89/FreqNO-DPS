@@ -30,6 +30,8 @@ def load_nd(ckpt, arch, device='cpu'):
     model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
     model.stf_layer = ar.get('stf layer') or ''      # v3: the network predicts the Green's function
     model.fmax_hz = float(ar.get('fmax') or 5.0)
+    model.fixed_scales = bool(ar.get('fixed scales') or False)     # vanilla twin: scaling.model_inputs(fixed=True)
+    model.source_basis = bool(ar.get('source basis') or False)
     return model.to(device).eval(), sc['c_ref']
 
 

@@ -129,6 +129,7 @@ parser.add_argument('@f_cut', type=float, default=1.2, help="v3: band limit of t
 parser.add_argument('@stf_layer', type=str, default='', help="v3: source time function file; the network predicts the Green's function and the output is convolved with this source and the 5 Hz filtfilt Butterworth (v3_ops.OutputLayer)")
 parser.add_argument('@green_heads', type=int, default=0, help="v3: neural Green's function heads, linear in the source (6: moment tensor; 9: + forces; 0 = off)")
 parser.add_argument('@source_basis', action='store_true', help="v3: source vector [position, unit moment (6), unit force (3)] (point forces allowed; use @green_heads 9)")
+parser.add_argument('@fixed_scales', action='store_true', help="v3 vanilla twin: fixed dimensional normalisation instead of the per-sample ND scales (scaling.model_inputs)")
 parser.add_argument('@scale_stats_force', type=str, default='', help="v3: npz with c_ref_F for point forces (compute_scale_stats.py --force)")
 parser.add_argument('@fmax', type=float, default=5.0, help="v3: fmax (Hz) of the data, to convert dt_hat to seconds for the output layer")
 parser.add_argument('@hfs_patch', type=int, default=0, help="MIFNO_ND: high-frequency scaling after every Fourier layer, patch size (0 = off)")
@@ -218,10 +219,10 @@ if __name__ == '__main__':
         c_ref_F = float(np.load(options['scale_stats_force'])['c_ref']) if options['scale_stats_force'] else 1.0
         train_data = GeologyTracesSourceDatasetND(options['dir_data_train'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
                                                   S_out=S_out, N=Ntrain, c_ref=c_ref, augment=options['augment'],
-                                                  source_basis=options['source_basis'], c_ref_F=c_ref_F)
+                                                  source_basis=options['source_basis'], c_ref_F=c_ref_F, fixed_scales=options['fixed_scales'])
         val_data = GeologyTracesSourceDatasetND(options['dir_data_val'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
                                                 S_out=S_out, N=Nval, c_ref=c_ref, source_basis=options['source_basis'],
-                                                c_ref_F=c_ref_F)
+                                                c_ref_F=c_ref_F, fixed_scales=options['fixed_scales'])
         with h5py.File(val_data.all_files[0], 'r') as _f:
             data_dt = float(_f.attrs.get('dt', 0.02))     # stored time step (HEMEWS 0.02 s, new SEM3D sets 0.01 s)
     else:
@@ -386,12 +387,13 @@ if __name__ == '__main__':
                                            'f cut':options['f_cut'] if is_nd else None,
                                            'green heads':options['green_heads'] if is_nd else None,
                                            'source basis':options['source_basis'] if is_nd else None,
+                                           'fixed scales':options['fixed_scales'] if is_nd else None,
                                            'stf layer':options['stf_layer'] if is_nd else None,
                                            'fmax':options['fmax'] if is_nd else None,
                                            'time crop lengths':options['time_crop_lengths'] if is_nd else None,
                                            'time decim':options['time_decim'] if is_nd else None,
                             },
-                           'scaling':{'c_ref':c_ref, 'n_lambda_ref':N_LAMBDA_REF, 't_hat_ref':options['t_hat_ref'],
+                           'scaling':{'c_ref':c_ref, 'c_ref_F':c_ref_F if is_nd else None, 'n_lambda_ref':N_LAMBDA_REF, 't_hat_ref':options['t_hat_ref'],
                                       'U':'c_ref M0 fmax / (rho Vs_src^1.5 V0^1.5 R)', 'a_in':'log(Vs/V0)'} if is_nd else None,
                            
                            'optimization':{'weight decay':weight_decay,

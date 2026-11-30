@@ -21,7 +21,7 @@ import torch
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from scaling import HEMEWS_DEFAULTS, compute_scales
+from scaling import HEMEWS_DEFAULTS, compute_scales, model_inputs
 from nd_io import load_nd
 from v3_ops import stf_spectrum, butter_filtfilt_gain
 
@@ -73,11 +73,11 @@ class Model:
     def raw(self, batch):
         ''' batch of dicts (a, s, M) -> (B, 3, 32, 32, T) raw outputs (Green's function for v3), physical units '''
         xs, ss, Us, cs, Ls, ds = [], [], [], [], [], []
-        for b in batch:
-            sc = compute_scales(b['a'], b['s'], b['M'], dict(HEMEWS_DEFAULTS, dt=DT), c_ref=self.c_ref)
-            xs.append(np.log(b['a'] / sc['V0'])[..., None])
-            ss.append(np.concatenate([b['s'] / np.array([L, L, -L]), b['M'] / sc['M0']])[None])
-            Us.append(sc['U']); cs.append(sc['cond']); Ls.append(sc['L_over_lam']); ds.append(sc['dt_hat'])
+        for b in batch:       # same inputs as training (ND or fixed scales, 9- or 12-entry source vector)
+            mi = model_inputs(b['a'], b['s'], dict(HEMEWS_DEFAULTS, dt=DT), moment=b['M'], c_ref=self.c_ref,
+                              fixed=getattr(self.m, 'fixed_scales', False), source_basis=getattr(self.m, 'source_basis', False))
+            xs.append(mi['a_in']); ss.append(mi['s_vec'])
+            Us.append(mi['U']); cs.append(mi['cond']); Ls.append(mi['L_over_lam']); ds.append(mi['dt_hat'])
         t = lambda v: torch.as_tensor(np.array(v), dtype=torch.float32, device=dev)
         o = self.m(t(xs), t(ss), t(cs), t(Ls), t(ds), T_out=self.T_native)
         return torch.stack([x[..., 0] for x in o], 1).cpu().numpy().astype(np.float64) * np.array(Us)[:, None, None, None, None]
