@@ -258,6 +258,12 @@ class MIFNO_ND_3D(nn.Module):
         L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods '''
         B = x.shape[0]
         s = s.reshape(B, -1)
+        if self.spectral_head and cond.shape[-1] == 5:
+            # the output step is handled by the band-limited resampling: log(dt_hat / 0.1) (scaling.compute_scales,
+            # entry 3) is not an input, so that any dt gives samples of the same continuous prediction. Training
+            # at 50 Hz had this entry at 0, so trained checkpoints are unchanged at 50 Hz.
+            cond = cond.clone()
+            cond[:, 3] = 0
         t_arr = None
         if self.arrival_feats:    # dimensionless travel times: lengths in reference wavelengths, slowness in 1/V0
             src = torch.stack([s[:, 0] * L_over_lam[:, 0], s[:, 1] * L_over_lam[:, 1], -s[:, 2] * L_over_lam[:, 2]], -1)

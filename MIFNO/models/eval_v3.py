@@ -43,7 +43,7 @@ def load_sample(path, decim=2):
     with h5py.File(path, 'r') as h:
         d = dict(path=path, meta=read_meta(h), a=h['a'][:].astype(np.float32), s=h['s'][:].astype(np.float64),
                  M=h['moment'][:].astype(np.float64),
-                 u=np.stack([h[c][:] for c in ('uE', 'uN', 'uZ')]).astype(np.float64)[..., ::decim][..., :N_OUT])
+                 u=np.stack([h[c][:] for c in ('uE', 'uN', 'uZ')]).astype(np.float64)[..., ::decim][..., :N_OUT * 2 // decim])
         if 'force' in h.keys():
             d['F'] = h['force'][:].astype(np.float64); d['F0'] = float(h.attrs['force_amplitude'])
     d['meta']['dt'] = DT
@@ -112,11 +112,13 @@ if 'point' in args.tests:
     S = [load_sample(f) for f in sorted(glob.glob(f'{args.point_dir}/sample*.h5'))[:args.n]]
     results['point'] = {m.label: metrics(m.predict(S), S) for m in models}
     print('point', json.dumps(results['point'], indent=1), flush=True)
+    json.dump(results, open(args.out, 'w'), indent=1)
 
 if 'force' in args.tests:
     S = [load_sample(f) for f in sorted(glob.glob(f'{args.force_dir}/sample*.h5'))[:args.n]]
     results['force'] = {m.label: metrics(m.predict(S), S) for m in models if m.m.source_basis}
     print('force', json.dumps(results['force'], indent=1), flush=True)
+    json.dump(results, open(args.out, 'w'), indent=1)
 
 if 'rise' in args.tests:
     rises = [1000, 560, 280, 130]
@@ -130,6 +132,7 @@ if 'rise' in args.tests:
             R[f'{q / 1000:g} s'] = metrics(m.predict(S, stf=f'{STF_DIR}/ramp_rise{q}ms.txt'), S)
         results['rise'][m.label] = R
     print('rise', json.dumps({m: {k: round(v['rel_L1'], 3) for k, v in R.items()} for m, R in results['rise'].items()}), flush=True)
+    json.dump(results, open(args.out, 'w'), indent=1)
 
 if 'moment' in args.tests:
     S = [load_sample(f) for f in sorted(glob.glob(f'{args.point_dir}/sample*.h5'))[:min(args.n, 300)]]
@@ -145,6 +148,7 @@ if 'moment' in args.tests:
         R['superposition_error'] = float(np.mean([np.abs(uab[i] - ua[i] - ub[i]).sum() / np.abs(uab[i]).sum() for i in range(len(S))]))
         results['moment'][m.label] = R
     print('moment', json.dumps(results['moment']), flush=True)
+    json.dump(results, open(args.out, 'w'), indent=1)
 
 if 'dt' in args.tests:
     S = [load_sample(f, decim=1) for f in sorted(glob.glob(f'{args.point_dir}/sample*.h5'))[:16]]
@@ -155,6 +159,7 @@ if 'dt' in args.tests:
         results['dt'][m.label] = dict(max_rel_diff_decimated=float(np.abs(u100[..., ::2] - u50).max() / np.abs(u50).max()),
                                       rel_L1_vs_sem3d_100Hz=float(np.mean([rl1(x, b['u'][..., :2 * N_OUT]) for x, b in zip(u100, S)])))
     print('dt', json.dumps(results['dt']), flush=True)
+    json.dump(results, open(args.out, 'w'), indent=1)
 
 if 'fwi' in args.tests:
     files = sorted(glob.glob(f'{args.fwi_dir}/acq_*.h5'))
