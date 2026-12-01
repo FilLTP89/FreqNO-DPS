@@ -597,6 +597,7 @@ if __name__ == '__main__':
     time_stop = False
     last_epoch_saved = start_epoch
     epoch_times = []
+    ep = start_epoch - 1      # defined even when a resumed job has no epoch left to run
     ### TRAINING       
     for ep in range(start_epoch, epochs):
         train_sampler.set_epoch(ep)
@@ -789,7 +790,7 @@ if __name__ == '__main__':
             # stop before the wall-time limit; the latest checkpoint is kept for resubmission
             epoch_times.append(t2 - t1)
             elapsed_h = (timeit.default_timer() - t_start) / 3600
-            if options['walltime_hours'] > 0 and elapsed_h + 1.5 * max(epoch_times) / 3600 > options['walltime_hours']:
+            if options['walltime_hours'] > 0 and ep + 1 < epochs and elapsed_h + 1.5 * max(epoch_times) / 3600 > options['walltime_hours']:
                 print(f'Stopping at epoch {ep+1} before the wall-time limit ({elapsed_h:.2f} h elapsed)', flush=True)
                 should_stop.fill_(2)
 
