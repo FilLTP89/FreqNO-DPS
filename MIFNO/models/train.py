@@ -139,6 +139,8 @@ parser.add_argument('@grad_ckpt', action='store_true', help="MIFNO_ND: activatio
 parser.add_argument('@soap_betas', type=float, nargs=2, default=[0.9, 0.999], help="SOAP: (beta1, beta2); the authors use 0.95 0.95")
 parser.add_argument('@amp_head', action='store_true', help="MIFNO_ND: learned per-receiver gain exp(g(x,y)) on the output")
 parser.add_argument('@aux_ramp_epochs', type=int, default=0, help="MIFNO_ND: ramp the w_trace/w_dt/w_stft weights linearly from 0 over this many epochs (training only)")
+parser.add_argument('@cooldown_frac', type=float, default=0., help="Daedalus-style cooldown: final fraction of the epochs trained on the physical (time-domain) terms alone, at the constant tail learning rate. 0 disables it (default)")
+parser.add_argument('@cooldown_proxy', type=float, default=0., help="cooldown: factor applied to the spectral/phase-free proxy weights (w_band, w_stft, w_bsp, w_env) during the cooldown (0 = switch them off)")
 parser.add_argument('@trace_floor', type=float, default=0.1, help="MIFNO_ND: per-trace scale floor, fraction of the sample mean |u|")
 parser.add_argument('@augment', action='store_true', help="MIFNO_ND: random D4 symmetry of the training samples (augment.py)")
 parser.add_argument('@scheduler', type=str, default='plateau', help="plateau (ReduceLROnPlateau) or cosine (warmup + cosine decay)")
@@ -172,6 +174,10 @@ learning_rate = options['learning_rate']
 weight_decay = 0.00001
 patience = 60 # number of epochs to wait for the validation loss to decrease before stopping the training
 epochs = options['epochs']
+# Daedalus-style cooldown: first epoch index (0-based) of the final cooldown_frac of the run.
+# cooldown_frac = 0 leaves cooldown_start = epochs, so no epoch is ever a cooldown epoch and
+# both the learning-rate schedule and the loss weights are exactly those of an unpatched run.
+cooldown_start = epochs - int(round(options['cooldown_frac'] * epochs)) if options['cooldown_frac'] > 0 else epochs
 start_epoch = options['start_epoch']
 loss_weights = options['loss_weights']
 restart_model = options['restart_model']
@@ -531,6 +537,7 @@ if __name__ == '__main__':
         def lr_factor(e):
             if e < wu:
                 return (e + 1) / wu
+            e = min(e, max(cooldown_start, wu))  # cooldown: constant tail rate (no-op when disabled)
             return fmin + (1 - fmin) * 0.5 * (1 + math.cos(math.pi * min(e - wu, epochs - wu) / max(epochs - wu, 1)))
         lr_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_factor)
     else:
@@ -606,7 +613,7 @@ if __name__ == '__main__':
         model.train()
         if rank == 0:
             lr = optimizer.param_groups[0]["lr"]
-            print(f"[epoch {ep+1}] lr = {lr:.3e}")
+            print(f"[epoch {ep+1}] lr = {lr:.3e}" + (f"  [cooldown: proxy weights x {options['cooldown_proxy']:g}, constant tail rate]" if ep >= cooldown_start else ""))
         train_losses_relative = RunningAverage()
         train_losses_absolute = RunningAverage()
         train_losses_objective = RunningAverage()
@@ -632,15 +639,18 @@ if __name__ == '__main__':
             loss_train = loss_rel
             if use_obj:
                 ramp = min(1., ep / options['aux_ramp_epochs']) if options['aux_ramp_epochs'] > 0 else 1.
+                # Daedalus-style cooldown (arXiv:2611.05735): the last cooldown_frac of the epochs drops the
+                # spectral / phase-free proxies and optimises the physical time-domain terms alone.
+                prox = options['cooldown_proxy'] if ep >= cooldown_start else 1.
                 loss_train, terms = objective((outE, outN, outZ), (uE_ds, uN_ds, uZ_ds), ramp * options['w_trace'],
-                                              ramp * options['w_dt'], ramp * options['w_stft'], options['trace_floor'],
-                                              scales=run_batch.scales, w_env=ramp * options['w_env'],
+                                              ramp * options['w_dt'], prox * ramp * options['w_stft'], options['trace_floor'],
+                                              scales=run_batch.scales, w_env=prox * ramp * options['w_env'],
                                               env_win=options['env_win'], w_global=options['w_global'],
-                                              w_bsp=ramp * options['w_bsp'], dt_hat=run_batch.dt_hat,
+                                              w_bsp=prox * ramp * options['w_bsp'], dt_hat=run_batch.dt_hat,
                                               w_corr=ramp * options['w_corr'], corr_lag=options['corr_lag'],
                                               corr_centre=options['corr_centre'], w_causal=ramp * options['w_causal'],
                                               causal_eps=options['causal_eps'], causal_chunks=options['causal_chunks'],
-                                              w_h1=ramp * options['w_h1'], w_band=ramp * options['w_band'],
+                                              w_h1=ramp * options['w_h1'], w_band=prox * ramp * options['w_band'],
                                               band_df=options['band_df'], w_agc=ramp * options['w_agc'],
                                               agc_win=options['agc_win'], agc_floor=options['agc_floor'])
                 loss_rel = terms['global']
