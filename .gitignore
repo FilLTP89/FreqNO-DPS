@@ -15,3 +15,9 @@ wandb/
 /results/
 /figures/
 /freqnodps/
+
+# the MIFNO logs tree is a symlink to SCRATCH, which the "logs/" pattern above does not match
+MIFNO/logs
+logs.work_old/
+core-python-*
+core.[0-9]*
