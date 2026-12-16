@@ -79,7 +79,8 @@ class Model:
             xs.append(mi['a_in']); ss.append(mi['s_vec'])
             Us.append(mi['U']); cs.append(mi['cond']); Ls.append(mi['L_over_lam']); ds.append(mi['dt_hat'])
         t = lambda v: torch.as_tensor(np.array(v), dtype=torch.float32, device=dev)
-        o = self.m(t(xs), t(ss), t(cs), t(Ls), t(ds), T_out=self.T_native)
+        T_req = N_OUT if getattr(self.m, 'spectral_head', False) else self.T_native
+        o = self.m(t(xs), t(ss), t(cs), t(Ls), t(ds), T_out=T_req)
         return torch.stack([x[..., 0] for x in o], 1).cpu().numpy().astype(np.float64) * np.array(Us)[:, None, None, None, None]
 
     def respond(self, raw, rate, dt_rate):

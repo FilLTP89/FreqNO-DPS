@@ -37,10 +37,10 @@ except ImportError:
     from MIFNO.models.v3_ops import travel_times, arrival_features, bandlimit_resample
     from MIFNO.models.v3_source_phys import source_phys_from_cube, N_PHYS
 try:
-    from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d, resample3d
+    from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d, resample3d, lowpass_3d_physical
     from scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
 except ImportError:
-    from MIFNO.models.utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d, resample3d
+    from MIFNO.models.utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d, resample3d, lowpass_3d_physical
     from MIFNO.models.scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
 
 
@@ -54,9 +54,41 @@ class FiLMHead(nn.Module):
     def forward(self, y, gamma=None, beta=None):
         h = self.fc1(y)
         if gamma is not None:
-            shape = (h.shape[0],) + (1,) * (h.ndim - 2) + (h.shape[-1],)
-            h = h * (1 + gamma.reshape(shape)) + beta.reshape(shape)
+            if gamma.ndim == h.ndim:
+                h = h * (1 + gamma) + beta
+            else:
+                shape = (h.shape[0],) + (1,) * (h.ndim - 2) + (h.shape[-1],)
+                h = h * (1 + gamma.reshape(shape)) + beta.reshape(shape)
         return self.fc2(F.gelu(h))
+
+
+class LatentPST(nn.Module):
+    """Opt-in latent parametric spatial transformer (after Granados et al. 2023) on the trunk's receiver-plane
+    features, before the Green heads. Driven by source position + conditioning only, one warp for all channels and
+    times -> exact linearity in M/F. Zero-init difference trick: theta = identity and output equals y bit for bit,
+    with non-zero d/dtheta at init."""
+    def __init__(self, in_dim, hidden=64, lim=(0.1, 0.1, 0.26, 0.1)):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(in_dim, hidden), nn.GELU(), nn.Linear(hidden, 4))
+        nn.init.zeros_(self.net[-1].weight)
+        nn.init.zeros_(self.net[-1].bias)
+        self.register_buffer('lim', torch.tensor(lim, dtype=torch.float32))
+
+    def theta(self, p):
+        tx, ty, phi, ls = (torch.tanh(self.net(p)) * self.lim).unbind(-1)
+        c, s, k = torch.cos(phi), torch.sin(phi), torch.exp(ls)
+        return torch.stack([torch.stack([k * c, -k * s, tx], -1),
+                            torch.stack([k * s,  k * c, ty], -1)], -2)
+
+    def forward(self, y, p):
+        B, C, X, Y, T = y.shape
+        z = y.permute(0, 1, 4, 2, 3).reshape(B, C * T, X, Y)
+        th = self.theta(p)
+        eye = torch.tensor([[1., 0., 0.], [0., 1., 0.]], device=y.device, dtype=th.dtype).expand(B, 2, 3)
+        warp = lambda t_: F.grid_sample(z, F.affine_grid(t_, list(z.shape), align_corners=False),
+                                        mode='bicubic', padding_mode='reflection', align_corners=False)
+        z = z + (warp(th) - warp(eye))
+        return z.reshape(B, C, T, X, Y).permute(0, 1, 3, 4, 2)
 
 
 class HFS(nn.Module):
@@ -107,8 +139,19 @@ class MIFNO_ND_3D(nn.Module):
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
                  n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0,
                  time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2, fft_fix=False,
-                 green_heads=0, moveout_spread=False, source_phys=False, grid_fix=False, geo_levels=False):
+                 green_heads=0, moveout_spread=False, source_phys=False, grid_fix=False, geo_levels=False,
+                 geo_caps=False, geo_k_cap=16, geo_skip_z=8, geo_alias_free=False, geo_alias_grid=64,
+                 geo_strict_g1=False, time_film=False, latent_pst=False):
         super().__init__()
+        self.geo_caps = bool(geo_caps)
+        self.geo_k_cap = int(geo_k_cap)
+        self.geo_skip_z = int(geo_skip_z)
+        self.geo_alias_free = bool(geo_alias_free)
+        self.geo_alias_grid = int(geo_alias_grid)
+        self.geo_strict_g1 = bool(geo_strict_g1)
+        self.time_film = bool(time_film)
+        self.latent_pst = bool(latent_pst)
+        self.last_tt = None
         # geo_levels (multi-level geology, MLMC training after Rowbottom, Fresca et al. 2026): the geology layers
         # (before the branching index) run on the grid of the input, n^3 with n = 32 r, with at most n/2 modes per
         # axis (list M of those layers sets the cap for the finest level), and the result is resampled spectrally
@@ -203,6 +246,15 @@ class MIFNO_ND_3D(nn.Module):
             if self.geo_levels and i < branching_index:
                 self.spectral_layers[i].same_size = True
                 self.modif_layers[i].same_size = True
+                self.spectral_layers[i].geo_caps = self.geo_caps
+                self.spectral_layers[i].geo_k_cap = self.geo_k_cap
+                self.spectral_layers[i].geo_alias_free = self.geo_alias_free
+                self.spectral_layers[i].geo_alias_grid = self.geo_alias_grid
+                self.spectral_layers[i].geo_strict_g1 = self.geo_strict_g1
+                self.modif_layers[i].geo_caps = self.geo_caps
+                self.modif_layers[i].geo_k_cap = self.geo_k_cap
+                self.modif_layers[i].geo_skip_z = self.geo_skip_z
+                self.modif_layers[i].geo_strict_g1 = self.geo_strict_g1
         if self.hfs_patch > 0:     # one HFS after every Fourier layer (patch along x, y and the third axis)
             P_ = self.hfs_patch
             self.hfs = nn.ModuleList([HFS(width if i < branching_index else 3 * width, (P_, P_, P_))
@@ -246,6 +298,14 @@ class MIFNO_ND_3D(nn.Module):
                                            nn.Conv3d(max(width // 2, 1), width, 1))
             nn.init.zeros_(self.phys_proj[-1].weight)
             nn.init.zeros_(self.phys_proj[-1].bias)
+        if self.time_film:
+            # Arrival-relative timewise FiLM at Q-heads: built last, zero-init -> exact 0.0 at init, exact R3!
+            self.time_film_net = nn.Sequential(nn.Linear(20, 64), nn.GELU(), nn.Linear(64, 3 * 2 * hidden_q))
+            nn.init.zeros_(self.time_film_net[-1].weight)
+            nn.init.zeros_(self.time_film_net[-1].bias)
+        if self.latent_pst:
+            # Granados et al. (2023) latent pST on trunk receiver plane: built last, zero-init -> exact 0.0 at init!
+            self.pst = LatentPST(cond_dim + src_in, hidden=64)
 
     # ---------------------------------------------------------------- encodings
     def get_grid(self, shape, L_over_lam, device):
@@ -341,6 +401,7 @@ class MIFNO_ND_3D(nn.Module):
             tt = travel_times(torch.exp(x[..., 0].float()), src.float(), L=L_over_lam.float(), rec_order='yx',
                               return_cube=self.source_phys)     # one relaxation for all three options
             tp, ts = tt[0], tt[1]
+            self.last_tt = (tp.detach(), ts.detach())
             if self.source_phys:
                 phys = source_phys_from_cube(x[..., 0], src, L_over_lam, tt[2], self.n_lambda_ref,
                                              self.t_hat_ref, geo_yx=self.geo_yx)   # (B, N_PHYS, n1, n2, n3)
@@ -374,8 +435,17 @@ class MIFNO_ND_3D(nn.Module):
         if self.geo_yx:
             x = x.transpose(1, 2)
             L_over_lam = L_over_lam[:, [1, 0, 2]]
-        grid = self.get_grid(x.shape, L_over_lam, x.device)
-        x = self.P(torch.cat((x, grid), dim=-1)).permute(0, 4, 1, 2, 3)
+        if self.geo_strict_g1:
+            # Build band-limited continuous coordinates on fixed geo_alias_grid -> lowpass |k|<K -> resample to x.shape!
+            M = int(self.geo_alias_grid)
+            g_ref = self.get_grid((B, M, M, M, 1), L_over_lam, x.device).permute(0, 4, 1, 2, 3)
+            g_ref = lowpass_3d_physical(g_ref, int(self.geo_k_cap), strict=True)
+            grid = resample3d(g_ref, x.shape[1:4]).permute(0, 2, 3, 4, 1)
+            x = self.P(torch.cat((x, grid), dim=-1)).permute(0, 4, 1, 2, 3)
+            x = lowpass_3d_physical(x, int(self.geo_k_cap), strict=True)
+        else:
+            grid = self.get_grid(x.shape, L_over_lam, x.device)
+            x = self.P(torch.cat((x, grid), dim=-1)).permute(0, 4, 1, 2, 3)
         if self.padding != 0:
             x = F.pad(x, [0, 0, 0, self.padding, 0, self.padding])
 
@@ -406,6 +476,8 @@ class MIFNO_ND_3D(nn.Module):
                 y = inject(i, y)
         if self.padding != 0:
             y = y[..., :-self.padding, :-self.padding, :]
+        if self.latent_pst:
+            y = self.pst(y, sc)
 
         if self.spectral_head:      # heads on the native grid of the trunk, resampled at the end
             dt_head = T_out * dt_hat / y.shape[-1]
@@ -418,14 +490,27 @@ class MIFNO_ND_3D(nn.Module):
             tf = self.time_features(T, dt_head, yf.device)               # (B, T, F)
             tf = tf[:, None, None, :, :].expand(B, X, Y, T, tf.shape[-1])
             yf = torch.cat((yf, tf), dim=-1)
+        arr_f = None
         if self.arrival_feats:
-            yf = torch.cat((yf, arrival_features(t_arr, T, dt_head)), dim=-1)
+            arr_f = arrival_features(t_arr, T, dt_head)
+            yf = torch.cat((yf, arr_f), dim=-1)
 
         if self.use_film:
             gb = self.film(sc).reshape(B, 3, 2, self.hidden_q)
             mods = [(gb[:, c, 0], gb[:, c, 1]) for c in range(3)]
         else:
             mods = [(None, None)] * 3
+        if self.time_film and arr_f is not None:
+            gbt = self.time_film_net(arr_f).reshape(B, X, Y, T, 3, 2, self.hidden_q)
+            new_mods = []
+            for c in range(3):
+                gt, bt = gbt[..., c, 0, :], gbt[..., c, 1, :]
+                if mods[c][0] is not None:
+                    g0, b0 = mods[c]
+                    gt = gt + g0[:, None, None, None, :]
+                    bt = bt + b0[:, None, None, None, :]
+                new_mods.append((gt, bt))
+            mods = new_mods
         uE = self.QE(yf, *mods[0])
         uN = self.QN(yf, *mods[1])
         uZ = self.QZ(yf, *mods[2])

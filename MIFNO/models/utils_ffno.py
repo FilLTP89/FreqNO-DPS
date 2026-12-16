@@ -90,6 +90,11 @@ class FactorizedSpectralConv3d(nn.Module):
         # ignored) and uses at most S//2 modes per axis, so one set of weights serves 32^3, 64^3, 128^3 geologies.
         # Stateless (read from the input shape), so activation checkpointing recomputes the same layer.
         self.same_size = False
+        self.geo_caps = False        # S0/S1: cap orthogonal axes to geo_k_cap when N > 32 (bit-identical at 32)
+        self.geo_k_cap = 16
+        self.geo_alias_free = False  # S1/S2: evaluate backcast_ff on fixed 4*K quadrature grid -> low-pass to K
+        self.geo_alias_grid = 64
+        self.geo_strict_g1 = False   # Strict G1 fix: drop Nyquist & cap all axes |k|<K at EVERY N (32,64,128)
         self.D1 = D1
         self.D2 = D2
         self.D3 = D3
@@ -118,6 +123,18 @@ class FactorizedSpectralConv3d(nn.Module):
 
     def forward(self, x):
         x = self.forward_fourier(x)
+
+        if self.same_size and self.geo_alias_free:
+            S1, S2, S3 = x.shape[-3:]
+            M = int(self.geo_alias_grid)
+            xu = resample3d(x, (M, M, M))
+            xu = xu.permute(0, 2, 3, 4, 1)
+            bu = self.backcast_ff(xu)
+            bu = bu.permute(0, 4, 1, 2, 3)
+            # Low-pass to physical band K = geo_k_cap (exact anti-aliasing) then resample to (S1, S2, S3)
+            bu = lowpass_3d_physical(bu, int(self.geo_k_cap), strict=self.geo_strict_g1)
+            b = resample3d(bu, (S1, S2, S3))
+            return b, None
 
         x = x.permute(0, 2, 3, 4, 1)
         b = self.backcast_ff(x)
@@ -195,24 +212,61 @@ class FactorizedSpectralConv3d(nn.Module):
         return x
 
 
+def _lowpass_1d(x, dim, k_cap, strict=False):
+    ''' Truncate 1D rfft along `dim` to modes < k_cap (matching 32^3 conv support :16).
+    If strict=False, identity when n <= 2*k_cap (bit-exact S0 at N=32);
+    if strict=True, also zeroes Nyquist bin k_cap at n == 2*k_cap so |k| <= k_cap-1 identically at all N. '''
+    n = x.shape[dim]
+    if (not strict and n <= 2 * k_cap) or (strict and n < 2 * k_cap):
+        return x
+    ft = torch.fft.rfft(x, dim=dim, norm='ortho')
+    sl = [slice(None)] * ft.ndim
+    sl[dim] = slice(k_cap, None)
+    ft[tuple(sl)] = 0
+    return torch.fft.irfft(ft, n=n, dim=dim, norm='ortho')
+
+
+def lowpass_3d_physical(x, k_cap, strict=False):
+    ''' Separable physical low-pass to modes < k_cap along all 3 spatial axes (-3, -2, -1). '''
+    for ax in (-3, -2, -1):
+        x = _lowpass_1d(x, ax, k_cap, strict=strict)
+    return x
+
+
 def _ff_same(self, x):
     ''' @geo_levels path of FactorizedSpectralConv3d: output on the input grid, modes min(M, S//2) per axis.
-    At S = 32 and M >= 16 this is exactly the 32^3 path of a layer built with D = 32 and 16 modes. '''
+    At S = 32 and M >= 16 this is exactly the 32^3 path of a layer built with D = 32 and 16 modes.
+    When geo_caps is enabled and S > 32, caps both the active axis and orthogonal axes to physical geo_k_cap.
+    When geo_strict_g1 is enabled, also drops Nyquist bin k_cap at S = 32 so all N share identical |k| < cap. '''
     B, I, S1, S2, S3 = x.shape
-    mx, my, mz = min(self.modes_x, S1 // 2), min(self.modes_y, S2 // 2), min(self.modes_z, S3 // 2)
+    strict = bool(getattr(self, 'geo_strict_g1', False))
+    cap = int(self.geo_k_cap) if (strict or (self.geo_caps and (S1 != 32 or S2 != 32 or S3 != 32))) else None
+    mx = min(self.modes_x, S1 // 2, cap) if cap is not None else min(self.modes_x, S1 // 2)
+    my = min(self.modes_y, S2 // 2, cap) if cap is not None else min(self.modes_y, S2 // 2)
+    mz = min(self.modes_z, S3 // 2, cap) if cap is not None else min(self.modes_z, S3 // 2)
     wx, wy, wz = (torch.view_as_complex(w) for w in self.fourier_weight)
+
     ft = torch.fft.rfft(x, dim=-1, norm='ortho')
     out = ft.new_zeros(B, self.out_dim, S1, S2, S3 // 2 + 1)
     out[..., :mz] = torch.einsum("bixyz,ioz->boxyz", ft[..., :mz], wz[..., :mz])
     xz = torch.fft.irfft(out, n=S3, dim=-1, norm='ortho')
+    if cap is not None:
+        xz = _lowpass_1d(_lowpass_1d(xz, -3, cap, strict=strict), -2, cap, strict=strict)
+
     ft = torch.fft.rfft(x, dim=-2, norm='ortho')
     out = ft.new_zeros(B, self.out_dim, S1, S2 // 2 + 1, S3)
     out[:, :, :, :my, :] = torch.einsum("bixyz,ioy->boxyz", ft[:, :, :, :my, :], wy[..., :my])
     xy = torch.fft.irfft(out, n=S2, dim=-2, norm='ortho')
+    if cap is not None:
+        xy = _lowpass_1d(_lowpass_1d(xy, -3, cap, strict=strict), -1, cap, strict=strict)
+
     ft = torch.fft.rfft(x, dim=-3, norm='ortho')
     out = ft.new_zeros(B, self.out_dim, S1 // 2 + 1, S2, S3)
     out[:, :, :mx, :, :] = torch.einsum("bixyz,iox->boxyz", ft[:, :, :mx, :, :], wx[..., :mx])
     xx = torch.fft.irfft(out, n=S1, dim=-3, norm='ortho')
+    if cap is not None:
+        xx = _lowpass_1d(_lowpass_1d(xx, -2, cap, strict=strict), -1, cap, strict=strict)
+
     return xx + xy + xz
 
 
@@ -258,17 +312,42 @@ class ModifyDimensions3d(nn.Module):
         self.dim2 = int(dim2)
         self.dim3 = int(dim3)
         self.same_size = False   # MIFNO_ND @geo_levels: output on the input grid (see FactorizedSpectralConv3d)
+        self.geo_caps = False    # S0/S1: fixed physical wavenumber caps (k_cap, skip_z) when N > 32
+        self.geo_k_cap = 16
+        self.geo_skip_z = 8
+        self.geo_strict_g1 = False
 
     def forward(self, x):
         x = self.conv(x) # modify the number of channels
         if self.same_size:
+            S1, S2, S3 = x.shape[-3:]
+            strict = bool(getattr(self, 'geo_strict_g1', False))
             if self.fft_fix:
+                if strict or (self.geo_caps and (S1 != 32 or S2 != 32 or S3 != 32)):
+                    return lowpass_3d_physical(x, int(self.geo_k_cap), strict=strict)
                 return x
             # same low-pass as the D = S case of the original code below (third-axis band halved, as every
-            # trained model has it), for any S
+            # trained model has it), for any S; with geo_caps, fix physical cutoffs at N > 32 (bit-exact at 32).
+            # With geo_strict_g1, strictly keep |k_x| < cap, |k_y| < cap, 0 <= k_z < skip_z (dropping Nyquist at all N).
             ft = torch.fft.rfftn(x, dim=[-3, -2, -1], norm='forward')
-            S1, S2, S3 = x.shape[-3:]
-            d1, d2, d3 = S1 // 2, S2 // 2, max(ft.shape[4] // 2, 1)
+            if strict:
+                d1 = min(S1 // 2, int(self.geo_k_cap))
+                d2 = min(S2 // 2, int(self.geo_k_cap))
+                d3 = min(S3 // 2, int(self.geo_skip_z))
+                n1 = max(d1 - 1, 1)
+                n2 = max(d2 - 1, 1)
+                ft_u = torch.zeros_like(ft)
+                ft_u[:, :, :d1, :d2, :d3] = ft[:, :, :d1, :d2, :d3]
+                ft_u[:, :, -n1:, :d2, :d3] = ft[:, :, -n1:, :d2, :d3]
+                ft_u[:, :, :d1, -n2:, :d3] = ft[:, :, :d1, -n2:, :d3]
+                ft_u[:, :, -n1:, -n2:, :d3] = ft[:, :, -n1:, -n2:, :d3]
+                return torch.fft.irfftn(ft_u, s=(S1, S2, S3), norm='forward')
+            if self.geo_caps and (S1 != 32 or S2 != 32 or S3 != 32):
+                d1 = min(S1 // 2, int(self.geo_k_cap))
+                d2 = min(S2 // 2, int(self.geo_k_cap))
+                d3 = min(max(ft.shape[4] // 2, 1), int(self.geo_skip_z))
+            else:
+                d1, d2, d3 = S1 // 2, S2 // 2, max(ft.shape[4] // 2, 1)
             ft_u = torch.zeros_like(ft)
             ft_u[:, :, :d1, :d2, :d3] = ft[:, :, :d1, :d2, :d3]
             ft_u[:, :, -d1:, :d2, :d3] = ft[:, :, -d1:, :d2, :d3]

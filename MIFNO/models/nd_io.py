@@ -32,7 +32,15 @@ def load_nd(ckpt, arch, device='cpu', strict=True, arch_overrides=None):
                         grid_fix=bool(ar.get('grid fix') or False),
                         spectral_head=bool(ar.get('spectral head') or False), f_cut=float(ar.get('f cut') or 1.2),
                         green_heads=int(ar.get('green heads') or 0),
-                        geo_levels=bool(ar.get('geo levels') or False))
+                        geo_levels=bool(ar.get('geo levels') or False),
+                        geo_caps=bool(ar.get('geo caps') or False),
+                        geo_k_cap=int(ar.get('geo k cap') or 16),
+                        geo_skip_z=int(ar.get('geo skip z') or 8),
+                        geo_alias_free=bool(ar.get('geo alias free') or False),
+                        geo_alias_grid=int(ar.get('geo alias grid') or 64),
+                        geo_strict_g1=bool(ar.get('geo strict g1') or False),
+                        time_film=bool(ar.get('time film') or False),
+                        latent_pst=bool(ar.get('latent pst') or False))
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']

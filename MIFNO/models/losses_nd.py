@@ -192,6 +192,40 @@ def band_loss(p, t, dt_hat=0.1, df=0.1, f_top=1.0, rel_floor=1e-3):
     return (torch.sqrt(E / (R + 1e-30)) * valid).sum() / valid.sum().clamp(min=1.)
 
 
+def prior_env_loss(p, t, tp, ts, src_norm, dt_hat=0.1, Lx=9600.0, fmax=5.0, T_src_s=0.5, floor=0.05):
+    ''' Filippo's physics-based stochastic ground-motion envelope prior weight (zero wavefield knowledge):
+        E(x_r, t) = max(floor, H(t - 0.92 * T_P) * (R_bar / R) * exp(-max(0, t - T_S) / tau_d))
+        with tau_d = T_src + 0.05 * R_km (Boore/Saragoni-Hart duration), normalised to mean 1 per sample.
+        Returns mean over batch of (|p - t| / E) / _scale(t). '''
+    B, Y, X, T, _ = t.shape
+    dev = t.device
+    # Receiver coordinates in meters [y, x]
+    xr = (torch.arange(X, device=dev, dtype=torch.float32) + 0.5) * (Lx / X)
+    yr = (torch.arange(Y, device=dev, dtype=torch.float32) + 0.5) * (Lx / Y)
+    sx = src_norm[:, 0].float() * Lx
+    sy = src_norm[:, 1].float() * Lx
+    sz = -src_norm[:, 2].float() * Lx
+    dx = xr[None, None, :] - sx[:, None, None]
+    dy = yr[None, :, None] - sy[:, None, None]
+    R = torch.sqrt(dx ** 2 + dy ** 2 + sz[:, None, None] ** 2).clamp_min(150.0)  # (B, Y, X) meters
+    R_bar = R.mean(dim=(1, 2), keepdim=True)
+    spread = (R_bar / R).clamp(max=10.0)
+    # Time axis in periods of fmax (matching tp, ts from travel_times!)
+    dt_h = dt_hat.float().reshape(-1, 1, 1, 1) if torch.is_tensor(dt_hat) else float(dt_hat)
+    t_ax = torch.arange(T, device=dev, dtype=torch.float32)[None, None, None, :] * dt_h  # (B or 1, 1, 1, T)
+    tau_d_s = T_src_s + 0.05 * (R / 1000.0)  # seconds (Boore/Saragoni-Hart duration)
+    tau_d_hat = (tau_d_s * fmax).unsqueeze(-1)  # periods of fmax
+    onset = (t_ax >= 0.92 * tp.float().unsqueeze(-1)).float()
+    decay = torch.exp(-(t_ax - ts.float().unsqueeze(-1)).clamp_min(0.0) / tau_d_hat.clamp_min(0.5))
+    E = torch.clamp(onset * spread.unsqueeze(-1) * decay, min=floor)
+    E = E / E.mean(dim=(1, 2, 3), keepdim=True).clamp_min(1e-6)
+    sc = _scale(t)
+    w = (1.0 / E).unsqueeze(-1).to(t.dtype)
+    # Normalise weight so mean(w) == 1 per sample -> clean comparable magnitude to rel_global!
+    w = w / w.mean(dim=(1, 2, 3, 4), keepdim=True).clamp_min(1e-6)
+    return (((p - t).abs() * w) / sc).mean()
+
+
 def agc_loss(p, t, win=25, floor=0.1):
     ''' v3: relative L1 after automatic gain control. The error at each time is divided by the running RMS of the
     true trace (window win samples, odd), floored at floor x the trace's largest running RMS: late arrivals and far
