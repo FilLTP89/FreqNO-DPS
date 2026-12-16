@@ -32,7 +32,15 @@ p.add_argument('--fwi_dir', default=os.path.expandvars('$SCRATCH/SEM3D_v3_force/
 p.add_argument('--n', type=int, default=1000)
 p.add_argument('--bs', type=int, default=8)
 p.add_argument('--out', required=True)
+p.add_argument('--level', type=int, default=32, help='geology resolution given to the model (n^3, n = 32 r): MLMC pilot,\n'
+               'needs a model with geo levels and --levels_dir; scales and targets stay those of the 32^3 sample')
+p.add_argument('--levels_dir', default='', help='export_levels.py outputs for --point_dir (same file names); when set,\n'
+               'only samples that have a levels file are used, at every --level, so levels compare on one set')
+p.add_argument('--interp', action='store_true', help='with --level n: trilinear interpolation of the 32^3 array onto\n'
+               'the n^3 nodes instead of the exported field (same function, finer sampling: the discretisation control)')
+p.add_argument('--per_sample', action='store_true', help='also store every per-sample metric (paired comparisons)')
 args = p.parse_args()
+assert args.level == 32 or args.tests == ['point'], '--level applies to the point test only'
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
 DT, N_OUT = 0.02, 500                     # 50 Hz, 10 s
 STF_TRAIN = f'{STF_DIR}/ramp_rise130ms.txt'
@@ -47,15 +55,45 @@ def load_sample(path, decim=2):
         if 'force' in h.keys():
             d['F'] = h['force'][:].astype(np.float64); d['F0'] = float(h.attrs['force_amplitude'])
     d['meta']['dt'] = DT
+    if args.level != 32 and args.interp:
+        from scipy.interpolate import RegularGridInterpolator
+        L, n = d['meta']['Lx'], args.level
+        x32 = np.arange(32) * L / 32
+        x = np.minimum(np.arange(n) * L / n, x32[-1])          # nodes beyond the last 32-node: constant
+        X, Y, Z = np.meshgrid(x, x, x, indexing='ij')
+        d['a_lvl'] = RegularGridInterpolator((x32, x32, x32), d['a'].astype(np.float64))(
+            np.stack([X.ravel(), Y.ravel(), Z.ravel()], -1)).reshape(n, n, n)
+    elif args.level != 32:
+        with h5py.File(os.path.join(args.levels_dir, os.path.basename(path)), 'r') as h:
+            d['a_lvl'] = h[f'a{args.level}'][:].astype(np.float64)
     return d
 
 
 class Model:
     def __init__(self, spec):
+        ''' LABEL=ckpt,arch for a plain MIFNO_ND, or LABEL=s2ckpt,s2arch,s1ckpt,s1arch for a Step 4 bundle
+        (v3_stage2.Stage2Green): same call signature, so every test below is unchanged. '''
         self.label, paths = spec.split('=', 1)
-        ckpt, arch = paths.split(',')
-        self.m, self.c_ref = load_nd(ckpt, arch, dev)
-        A = json.load(open(arch))
+        parts = paths.split(',')
+        if len(parts) == 4:
+            from v3_stage2 import Stage2Green, build_stage2
+            s2ck, s2ar, s1ck, s1ar = parts
+            s1, self.c_ref = load_nd(s1ck, s1ar, dev)
+            b = json.load(open(s2ar)).get('stage2', {})
+            s2, _ = build_stage2(s2ar)            # the stage-2 json already holds its own (256-tail) architecture
+            net = Stage2Green(s1, s2.to(dev), basis_slice=tuple(b.get('basis_slice', (6, 9))),
+                              inject_at=b.get('inject_at'), skip_at=b.get('skip_at'), zero_init=False)
+            miss, unexp = net.load_state_dict(torch.load(s2ck, map_location=dev), strict=False)
+            bad = [k for k in miss if not k.startswith('stage1.')]
+            assert not unexp and not bad, f'stage-2 checkpoint does not match: missing {bad}, unexpected {unexp}'
+            for k in ('stf_layer', 'fmax_hz', 'fixed_scales', 'source_basis'):
+                setattr(net, k, getattr(s1, k))
+            self.m = net.to(dev).eval()
+            A = json.load(open(s1ar))
+        else:
+            ckpt, arch = parts
+            self.m, self.c_ref = load_nd(ckpt, arch, dev)
+            A = json.load(open(arch))
         self.c_ref_F = float(A['scaling'].get('c_ref_F') or 1.0)
         self.T_native = int(A['architecture']['list D3'][-1])
 
@@ -70,6 +108,10 @@ class Model:
                 mis.append(model_inputs(b['a'], b['s'], meta, moment=b.get('M'), force_amp=b.get('F0'), force=b.get('F'),
                                         c_ref=self.c_ref, c_ref_F=self.c_ref_F, fixed=self.m.fixed_scales,
                                         source_basis=self.m.source_basis))
+            for mi, b in zip(mis, samples[i0:i0 + args.bs]):
+                if 'a_lvl' in b:       # same V0 (from the 32^3 array): log(a_n / V0)
+                    logV0 = float(np.log(b['a'][0, 0, 0]) - mi['a_in'][0, 0, 0, 0])
+                    mi['a_in'] = (np.log(b['a_lvl']) - logV0)[..., None].astype(np.float32)
             t = lambda k: torch.as_tensor(np.stack([mi[k] for mi in mis]), dtype=torch.float32, device=dev)
             dt_hat = t('dt_hat')
             o = self.m(t('a_in'), t('s_vec'), t('cond'), t('L_over_lam'), dt_hat, T_out=T_out)
@@ -102,6 +144,8 @@ def metrics(preds, samples):
     out = {k: float(np.mean(v)) for k, v in R.items()}
     out['log10_pgv_ratio_abs_median'] = float(np.median(np.abs(R['log10_pgv_ratio'])))
     out['n'] = len(samples)
+    if args.per_sample:
+        out['per_sample'] = R
     return out
 
 
@@ -109,8 +153,13 @@ models = [Model(s) for s in args.model]
 results = {'models': [m.label for m in models]}
 
 if 'point' in args.tests:
-    S = [load_sample(f) for f in sorted(glob.glob(f'{args.point_dir}/sample*.h5'))[:args.n]]
+    PF = sorted(glob.glob(f'{args.point_dir}/sample*.h5'))
+    if args.levels_dir:
+        PF = [f for f in PF if os.path.exists(os.path.join(args.levels_dir, os.path.basename(f)))]
+    S = [load_sample(f) for f in PF[:args.n]]
     results['point'] = {m.label: metrics(m.predict(S), S) for m in models}
+    results['point_files'] = [os.path.basename(b['path']) for b in S]
+    results['level'] = args.level
     print('point', json.dumps(results['point'], indent=1), flush=True)
     json.dump(results, open(args.out, 'w'), indent=1)
 

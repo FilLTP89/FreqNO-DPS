@@ -99,7 +99,8 @@ def norm_constant_distance_Vs(s, a, S_in=32, S_in_z=32, Dx=9600, Dy=9600, Dz=960
 class GeologyTracesSourceDataset(Dataset):
     def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, 
                  transform_a='normal', N=None, orientation=None,
-                 transform_angle=None, transform_position=None, transform_traces=None, augment=False):
+                 transform_angle=None, transform_position=None, transform_traces=None, augment=False,
+                 exact_mirror=False):
         ''' augment: random symmetry of the square (D4, exact, see augment.py) at each access (orientation 'moment')
 
         dir_data: list of strings: path to folders where data are stored
@@ -125,6 +126,7 @@ class GeologyTracesSourceDataset(Dataset):
         self.transform_traces = transform_traces
         self.orientation = orientation
         self.augment = augment
+        self.exact_mirror = bool(exact_mirror)
         if augment and orientation != 'moment':
             raise ValueError('D4 augmentation needs the moment-tensor source')
 
@@ -171,7 +173,8 @@ class GeologyTracesSourceDataset(Dataset):
             M = f['moment'][:].astype(np.float64)
             uE, uN, uZ = (f[c][:self.S_out, :self.S_out, :self.T_out] for c in ('uE', 'uN', 'uZ'))
         fe, fn, sw = (bool(b) for b in torch.randint(0, 2, (3,)))
-        a, s_raw, M, uE, uN, uZ = d4_transform(a, s_raw, M, uE, uN, uZ, fe, fn, sw)
+        a, s_raw, M, uE, uN, uZ = d4_transform(a, s_raw, M, uE, uN, uZ, fe, fn, sw,
+                                               exact_mirror=self.exact_mirror)
         norm_cst = norm_constant_distance_Vs(s_raw, a) if self.transform_traces == 'distance_Vs' else 1
         if self.transform_a is not None:
             a = self.ANorm.forward(a)
@@ -258,13 +261,15 @@ class GeologyTracesSourceDatasetND(Dataset):
     Returns (a_in, uE_hat, uN_hat, uZ_hat, s_vec, U, cond, L_over_lam, dt_hat)
     '''
     def __init__(self, dir_data, T_out=320, S_in=32, S_in_z=32, S_out=32, N=None, c_ref=1.0,
-                 augment=False, fixed_d4=None, d4_conv=None, source_basis=False, c_ref_F=1.0, fixed_scales=False):
+                 augment=False, fixed_d4=None, d4_conv=None, source_basis=False, c_ref_F=1.0, fixed_scales=False,
+                 exact_mirror=False):
         ''' source_basis (v3, Green's heads): source vector [position (3), unit moment tensor (6), unit force (3)], the
         unused part zero; samples with a 'force' dataset are point forces (U from scaling.compute_scales_force, c_ref_F) '''
         self.source_basis, self.c_ref_F, self.fixed_scales = source_basis, c_ref_F, fixed_scales   # fixed: vanilla twin
         ''' augment: random symmetry of the square (D4, exact, see augment.py) at each access
         fixed_d4: (flipE, flipN, swap) applied to every sample (tests); d4_conv: dict(geo_order, moment_E) '''
         self.augment = augment
+        self.exact_mirror = bool(exact_mirror)
         self.fixed_d4 = fixed_d4
         self.d4_conv = d4_conv or {}
         self.T_out = T_out
@@ -301,7 +306,7 @@ class GeologyTracesSourceDatasetND(Dataset):
             g = tuple(bool(b) for b in torch.randint(0, 2, (3,)))   # torch RNG: seeded per worker and epoch
         if g is not None and any(g):
             a, s_raw, moment, u0, u1, u2 = d4_transform(a, s_raw, moment, *u, *g, L=(meta['Lx'], meta['Ly']),
-                                                        **self.d4_conv)
+                                                        exact_mirror=self.exact_mirror, **self.d4_conv)
             u = [u0, u1, u2]
             if force is not None:
                 force = d4_force(force, *g)

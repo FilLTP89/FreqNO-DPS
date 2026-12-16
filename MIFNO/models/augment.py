@@ -15,19 +15,43 @@ Array conventions (checked on the data, see check_d4.py):
 import numpy as np
 
 
+def _mirror_nodes(a, axis):
+    """The exact mirror of an array sampled at the HEMEWS geology nodes x_i = i * L / n.
+
+    np.flip maps node i to node n - 1 - i, i.e. position i*L/n to (n-1-i)*L/n, while the mirror
+    x -> L - x maps it to (n - i)*L/n: a plain flip displaces the geology by exactly one cell
+    (300 m here, 0.56 reference wavelengths at 5 Hz). a_new[j] = a[n - j] is the registration-exact
+    mirror for j >= 1; j = 0 would need the node at x = L, which the grid does not hold, so it
+    takes a[n-1] -- one plane of 32, the only one this node convention cannot mirror.
+    Receivers are at (i + 1/2) L / n and the source is a continuous coordinate, so both mirror
+    exactly under a plain flip and under L - x: only the geology needs this.
+    """
+    out = np.empty_like(a)
+    f = np.flip(a, axis)
+    hi, lo = [slice(None)] * a.ndim, [slice(None)] * a.ndim
+    hi[axis], lo[axis] = slice(1, None), slice(0, -1)
+    out[tuple(hi)] = f[tuple(lo)]
+    hi[axis], lo[axis] = slice(0, 1), slice(a.shape[axis] - 1, a.shape[axis])
+    out[tuple(hi)] = a[tuple(lo)]
+    return out
+
+
 def d4_transform(a, s, moment, uE, uN, uZ, flipE=False, flipN=False, swap=False,
-                 L=(9600., 9600.), geo_order='xy', moment_E='x'):
-    ''' apply mirror E, then mirror N, then swap E<->N. Returns new (a, s, moment, uE, uN, uZ). '''
+                 L=(9600., 9600.), geo_order='xy', moment_E='x', exact_mirror=False):
+    ''' apply mirror E, then mirror N, then swap E<->N. Returns new (a, s, moment, uE, uN, uZ).
+    exact_mirror (@grid_fix): mirror the geology about x = L with _mirror_nodes instead of np.flip.
+    Measured in output space the one-cell error is worth -0.0001 rel L1, so this is a correctness
+    fix, not an accuracy one -- it is opt-in so that running chains stay bit-identical. '''
     a, s, M = a, np.array(s, dtype=np.float64), np.array(moment, dtype=np.float64)
     gE, gN = (0, 1) if geo_order == 'xy' else (1, 0)          # geology axes of E and N
     iEz, iNz = (4, 5) if moment_E == 'x' else (5, 4)          # moment indices of M_Ez and M_Nz
     if flipE:
-        a = np.flip(a, gE)
+        a = _mirror_nodes(a, gE) if exact_mirror else np.flip(a, gE)
         uE, uN, uZ = -np.flip(uE, 1), np.flip(uN, 1), np.flip(uZ, 1)
         s[0] = L[0] - s[0]
         M[3], M[iEz] = -M[3], -M[iEz]
     if flipN:
-        a = np.flip(a, gN)
+        a = _mirror_nodes(a, gN) if exact_mirror else np.flip(a, gN)
         uE, uN, uZ = np.flip(uE, 0), -np.flip(uN, 0), np.flip(uZ, 0)
         s[1] = L[1] - s[1]
         M[3], M[iNz] = -M[3], -M[iNz]

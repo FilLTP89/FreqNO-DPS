@@ -123,6 +123,10 @@ parser.add_argument('@w_agc', type=float, default=0., help="v3: weight of the AG
 parser.add_argument('@agc_win', type=int, default=25, help="v3: AGC window in samples (odd)")
 parser.add_argument('@agc_floor', type=float, default=0.1, help="v3: AGC floor, fraction of the trace's largest running RMS")
 parser.add_argument('@geo_yx', action='store_true', help="v3: transpose the geology [x, y, z] to the receiver layout [y, x] inside the model")
+parser.add_argument('@source_phys', action='store_true', help="MIFNO_ND v3: 8 dimensionless source-geometry fields (offsets, 1/r, Gaussians, eikonal S-time cube) added to the source embedding at the branching index through a zero-initialised projection (position-only: keeps exact M0 linearity)")
+parser.add_argument('@grid_fix', action='store_true', help="MIFNO_ND v3: get_grid samples i/n like the archived nodes instead of linspace(0,1,n) (+3.2%% stretch at 32), and @augment mirrors the geology with the registration-exact shift-by-1 instead of a plain flip")
+parser.add_argument('@moveout_spread', action='store_true', help="MIFNO_ND v3: the heads predict the moveout-aligned, spreading-normalised Green's function; the output layer restores both (position-only, dimensionless, keeps exact M0 linearity and band-limitation)")
+parser.add_argument('@fft_fix', action='store_true', help="v3: repair the third-axis FFT handling - full third-axis band in the ModifyDimensions3d skip path (it kept only half the Nyquist) plus an identity short-circuit when no resampling is needed, and resample the third axis once so the Y/X branches of FactorizedSpectralConv3d align with the Z branch when S3 != D3. Changes the architecture: off by default, so existing runs and resubmits are unaffected")
 parser.add_argument('@arrival_features', action='store_true', help="v3: P/S travel times from the inputs, time features relative to them at the heads")
 parser.add_argument('@spectral_head', action='store_true', help="v3: heads on the native time grid, exact band-limited resampling to the output length")
 parser.add_argument('@f_cut', type=float, default=1.2, help="v3: band limit of the spectral head, periods^-1 (1.2 = 6 Hz at fmax 5 Hz)")
@@ -225,6 +229,7 @@ if __name__ == '__main__':
         c_ref_F = float(np.load(options['scale_stats_force'])['c_ref']) if options['scale_stats_force'] else 1.0
         train_data = GeologyTracesSourceDatasetND(options['dir_data_train'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
                                                   S_out=S_out, N=Ntrain, c_ref=c_ref, augment=options['augment'],
+                                                  exact_mirror=options['grid_fix'],
                                                   source_basis=options['source_basis'], c_ref_F=c_ref_F, fixed_scales=options['fixed_scales'])
         val_data = GeologyTracesSourceDatasetND(options['dir_data_val'], T_out=T_out, S_in=S_in, S_in_z=S_in_z,
                                                 S_out=S_out, N=Nval, c_ref=c_ref, source_basis=options['source_basis'],
@@ -237,7 +242,8 @@ if __name__ == '__main__':
                                               S_out=S_out, T_out=T_out,
                                               transform_a='normal', N=Ntrain, orientation=source_orientation, 
                                               transform_position=transform_position, transform_angle='unit',
-                                              transform_traces=normalize_traces, augment=options['augment'])
+                                              transform_traces=normalize_traces, augment=options['augment'],
+                                              exact_mirror=options['grid_fix'])
         val_data = GeologyTracesSourceDataset(options['dir_data_val'], S_in=S_in, S_in_z=S_in_z,
                                             S_out=S_out, T_out=T_out,
                                             transform_a='normal', N=Nval, orientation=source_orientation,
@@ -333,7 +339,8 @@ if __name__ == '__main__':
                             time_features=not options['no_time_features'], time_norm=options['time_norm'],
                             amp_head=options['amp_head'], hfs_patch=options['hfs_patch'],
                             time_modes_physical=options['time_modes_physical'], t_hat_ref=options['t_hat_ref'],
-                            geo_yx=options['geo_yx'], arrival_feats=options['arrival_features'],
+                            geo_yx=options['geo_yx'], arrival_feats=options['arrival_features'], fft_fix=options['fft_fix'], moveout_spread=options['moveout_spread'],
+                            source_phys=options['source_phys'], grid_fix=options['grid_fix'],
                             spectral_head=options['spectral_head'], f_cut=options['f_cut'], green_heads=options['green_heads'])
         model.grad_ckpt = options['grad_ckpt']
 
@@ -388,6 +395,10 @@ if __name__ == '__main__':
                                            'hfs patch':options['hfs_patch'] if is_nd else None,
                                            'time modes physical':options['time_modes_physical'] if is_nd else None,
                                            'geo yx':options['geo_yx'] if is_nd else None,
+                                           'fft fix':options['fft_fix'] if is_nd else None,
+                                               'moveout spread':options['moveout_spread'] if is_nd else None,
+                                               'source phys':options['source_phys'] if is_nd else None,
+                                               'grid fix':options['grid_fix'] if is_nd else None,
                                            'arrival features':options['arrival_features'] if is_nd else None,
                                            'spectral head':options['spectral_head'] if is_nd else None,
                                            'f cut':options['f_cut'] if is_nd else None,

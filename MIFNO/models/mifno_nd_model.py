@@ -32,13 +32,15 @@ from torch.utils.checkpoint import checkpoint
 
 try:
     from v3_ops import travel_times, arrival_features, bandlimit_resample
+    from v3_source_phys import source_phys_from_cube, N_PHYS
 except ImportError:
     from MIFNO.models.v3_ops import travel_times, arrival_features, bandlimit_resample
+    from MIFNO.models.v3_source_phys import source_phys_from_cube, N_PHYS
 try:
-    from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d
+    from utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d, resample3d
     from scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
 except ImportError:
-    from MIFNO.models.utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d
+    from MIFNO.models.utils_ffno import WNLinear, FactorizedSpectralConv3d, ModifyDimensions3d, resample3d
     from MIFNO.models.scaling import COND_DIM, N_LAMBDA_REF, T_HAT_REF
 
 
@@ -104,19 +106,57 @@ class MIFNO_ND_3D(nn.Module):
                  branching_index=4, n_layers=16, padding=0,
                  n_time_freqs=16, n_coord_freqs=0, use_film=True, hidden_q=128,
                  n_lambda_ref=N_LAMBDA_REF, t_hat_ref=T_HAT_REF, cond_duration=False, time_features=True, time_norm='ref', amp_head=False, hfs_patch=0,
-                 time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2,
-                 green_heads=0):
+                 time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2, fft_fix=False,
+                 green_heads=0, moveout_spread=False, source_phys=False, grid_fix=False, geo_levels=False):
         super().__init__()
+        # geo_levels (multi-level geology, MLMC training after Rowbottom, Fresca et al. 2026): the geology layers
+        # (before the branching index) run on the grid of the input, n^3 with n = 32 r, with at most n/2 modes per
+        # axis (list M of those layers sets the cap for the finest level), and the result is resampled spectrally
+        # to the trunk grid (D1s, D2s, D3s) before the source enters. Travel times, @source_phys and
+        # @moveout_spread use the nested 32^3 sub-grid x[:, ::r, ::r, ::r] (the archived node array), so they do
+        # not change between levels. At n = 32 the forward is exactly that of the model without the flag.
+        self.geo_levels = bool(geo_levels)
         # v3 options. geo_yx: the geology arrays are [x, y, z] but the receiver grids [y, x] (HEMEWS convention,
         # verified with travel times): transpose the geology to the receiver layout before the first layer.
         # arrival_feats: P and S first-arrival times (periods of fmax) computed from the inputs, given to the Q heads
         # as time measured from each receiver's arrivals. spectral_head: heads on the native time grid, then exact
         # band-limited resampling (below f_cut periods^-1) to the requested length: any dt / shorter window is exact.
         self.geo_yx, self.arrival_feats, self.spectral_head, self.f_cut = geo_yx, arrival_feats, spectral_head, f_cut
+        # fft_fix: opt-in repair of the third-axis band in the skip path and of the Y/X branch alignment
+        self.fft_fix = bool(fft_fix)
+        # moveout_spread: the heads predict the moveout-aligned, spreading-normalised Green's function and this
+        # layer restores both. Measured on 16 real SEM3D samples, the alignment more than doubles the share of
+        # the field in the low (k_y, k_x) modes a factorized layer can represent (0.2564 -> 0.5352, every sample
+        # improving), and cuts the near/far peak spread 8.5 -> 5.9. Both factors depend on the source POSITION
+        # and the geology only, never on the mechanism, so the green_heads output stays exactly linear in the
+        # source: the restore is a linear operator L with L(G . w) = L(G) . w. Both are dimensionless (times in
+        # periods of fmax, lengths in reference wavelengths), so the (Vs, L) scaling invariance is untouched.
+        # Applied after bandlimit_resample: a phase ramp and a per-receiver scalar add no frequency content, so
+        # the exact band-limitation -- and with it the 100 Hz vs 50 Hz dt exactness -- survives. A time-domain
+        # onset taper would NOT, which is why there is none.
+        self.moveout_spread = bool(moveout_spread)
         # green_heads = n > 0: neural Green's function, linear in the source. The source branch and FiLM see the source
         # position (+ conditioning) only; each head returns n basis channels (6 unit moment-tensor components, then 3
         # force directions) and the output is their combination with the source vector s[3:3+n]: exact superposition and
         # sign symmetry, any mechanism (or force) from one evaluation of the trunk.
+        # source_phys: the source branch is given the 8 dimensionless source-geometry fields of
+        # v3_source_phys (r, 1/(r+.5), two Gaussians, the signed offsets, and the eikonal S-time cube) on the
+        # trunk's own grid at the branching index, through a projection whose last layer is zero-initialised,
+        # so a model built with the flag on starts bit-identical to one built with it off. With green_heads the
+        # source branch otherwise sees only the 3-vector position and MLP1 -> Conv2 -> Conv3 must synthesise a
+        # localised 3D field from it; the eikonal cube is the part no function of the position can supply
+        # (measured: 30.6 % of T_S's own std survives the best cubic in r on real geologies).
+        # The fields depend on the source POSITION and the geology only, so green_heads stays exactly linear
+        # in the mechanism, and every channel is dimensionless, so the (Vs, L) invariance is untouched.
+        # Injected AFTER modif_dim_source on purpose: the volume that enters Conv3 is laid out (T3, T1, T2)
+        # and ModifyDimensions3d maps T3 -> D1s, T1 -> D2s, T2 -> D3s, so physical fields fed to Conv3 would
+        # arrive on scrambled axes AND be low-passed by its FFT resample (the fft_fix bug). After it, s3 is on
+        # (D1s, D2s, D3s) -- exactly the grid the trunk's x lives on at the branching point.
+        self.source_phys = bool(source_phys)
+        # grid_fix: get_grid samples i / n like the archived nodes (gen_sample.py: x_i = i L / n) instead of
+        # linspace(0, 1, n) = i / (n - 1), a +3.2 % resolution-dependent stretch at 32 nodes. Opt-in because it
+        # changes the coordinate features every existing checkpoint was trained with.
+        self.grid_fix = bool(grid_fix)
         self.green_heads = int(green_heads)
         self.grad_ckpt = False   # runtime option (train.py @grad_ckpt): recompute each Fourier layer in backward
         self.hfs_patch = int(hfs_patch)
@@ -158,8 +198,11 @@ class MIFNO_ND_3D(nn.Module):
                 in_dim=w, out_dim=w, D1=self.list_D1[i], D2=self.list_D2[i], D3=self.list_D3[i],
                 modes_x=list_M1[i], modes_y=list_M2[i], modes_z=list_M3[i],
                 forecast_ff=None, backcast_ff=None, fourier_weight=None, factor=4,
-                ff_weight_norm=True, n_ff_layers=2, layer_norm=False, use_fork=False, dropout=0.0))
-            self.modif_layers.append(ModifyDimensions3d(self.list_D1[i], self.list_D2[i], self.list_D3[i], w, w))
+                ff_weight_norm=True, n_ff_layers=2, layer_norm=False, use_fork=False, dropout=0.0, fft_fix=self.fft_fix))
+            self.modif_layers.append(ModifyDimensions3d(self.list_D1[i], self.list_D2[i], self.list_D3[i], w, w, fft_fix=self.fft_fix))
+            if self.geo_levels and i < branching_index:
+                self.spectral_layers[i].same_size = True
+                self.modif_layers[i].same_size = True
         if self.hfs_patch > 0:     # one HFS after every Fourier layer (patch along x, y and the third axis)
             P_ = self.hfs_patch
             self.hfs = nn.ModuleList([HFS(width if i < branching_index else 3 * width, (P_, P_, P_))
@@ -169,6 +212,9 @@ class MIFNO_ND_3D(nn.Module):
         bi = branching_index - 1
         self.D1s, self.D2s, self.D3s = self.list_D1[bi], self.list_D2[bi], self.list_D3[bi]
         self.T1, self.T2, self.T3 = 2 * list_M1[bi], 2 * list_M2[bi], 2 * list_M3[bi]
+        if self.geo_levels:   # the source branch lives on the trunk grid: its size must not follow the geology mode cap
+            self.T1, self.T2, self.T3 = (2 * min(int(m), int(d) // 2) for m, d in
+                                         ((list_M1[bi], self.D1s), (list_M2[bi], self.D2s), (list_M3[bi], self.D3s)))
         src_in = 3 if self.green_heads else source_dim
         self.MLP1 = nn.Sequential(nn.Linear(src_in + cond_dim, 128), nn.ReLU(),
                                   nn.Linear(128, self.T1 * self.T2))
@@ -176,7 +222,7 @@ class MIFNO_ND_3D(nn.Module):
                                    nn.Conv2d(8, self.T3, kernel_size=3, padding='same'))
         self.Conv3 = nn.Sequential(nn.Conv3d(1, width // 2, kernel_size=3, padding='same'), nn.ReLU(),
                                    nn.Conv3d(width // 2, width, kernel_size=3, padding='same'))
-        self.modif_dim_source = ModifyDimensions3d(self.D1s, self.D2s, self.D3s, width, width)
+        self.modif_dim_source = ModifyDimensions3d(self.D1s, self.D2s, self.D3s, width, width, fft_fix=self.fft_fix)
 
         # Q heads with time index and FiLM
         q_in = 3 * width + ((1 + 2 * n_time_freqs) if time_features else 0) + (20 if arrival_feats else 0)
@@ -192,6 +238,14 @@ class MIFNO_ND_3D(nn.Module):
         self.hidden_q = hidden_q
         if amp_head:
             self.gain = GainHead(3 * width, hidden_q, cond_dim + src_in)
+        if self.source_phys:
+            # built LAST on purpose: every other parameter then draws from the same RNG stream as a model with
+            # the flag off, so a from-scratch run with @source_phys is bit-identical to one without it until
+            # phys_proj's zero-initialised last layer starts to move.
+            self.phys_proj = nn.Sequential(nn.Conv3d(N_PHYS, max(width // 2, 1), 1), nn.GELU(),
+                                           nn.Conv3d(max(width // 2, 1), width, 1))
+            nn.init.zeros_(self.phys_proj[-1].weight)
+            nn.init.zeros_(self.phys_proj[-1].bias)
 
     # ---------------------------------------------------------------- encodings
     def get_grid(self, shape, L_over_lam, device):
@@ -199,7 +253,11 @@ class MIFNO_ND_3D(nn.Module):
         B, n1, n2, n3 = shape[0], shape[1], shape[2], shape[3]
         axes = []
         for k, n in enumerate((n1, n2, n3)):
-            lin = torch.linspace(0, 1, n, device=device)
+            # grid_fix: the archived nodes are x_i = i L / n, not i L / (n - 1) (gen_sample.py); linspace(0, 1, n)
+            # stretches the domain by n / (n - 1) = +3.2 % at 32 nodes, and by a different factor at any other
+            # resolution, which is exactly the kind of error a resolution-free operator must not have.
+            lin = (torch.arange(n, device=device, dtype=torch.float32) / n) if self.grid_fix \
+                else torch.linspace(0, 1, n, device=device)
             axes.append(lin[None, :] * L_over_lam[:, k:k + 1])          # (B, n) in wavelengths
         g1 = axes[0][:, :, None, None].expand(B, n1, n2, n3)
         g2 = axes[1][:, None, :, None].expand(B, n1, n2, n3)
@@ -253,9 +311,17 @@ class MIFNO_ND_3D(nn.Module):
             return checkpoint(self._layer, i, x, use_reentrant=False)
         return self._layer(i, x)
 
-    def forward(self, x, s, cond, L_over_lam, dt_hat, T_out=None):
+    def forward(self, x, s, cond, L_over_lam, dt_hat, T_out=None, return_basis=False, inject=None):
         ''' x: (B, X, Y, Z, 1) log(Vs/V0); s: (B, 1, source_dim); cond: (B, cond_dim);
-        L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods '''
+        L_over_lam: (B, 3) domain size in reference wavelengths; dt_hat: (B,) output time step in periods
+        return_basis (Step 4, opt-in): also return the PRE-CONTRACTION Green's basis on the trunk's own
+            native time grid, (B, 3, X, Y, T_native, green_heads). It depends on the geology, the source
+            POSITION and the conditioning only -- never on the mechanism -- and its grid is fixed by
+            list_D3[-1], so it is also independent of the query dt. That is what makes it safe to feed to
+            a stage-2 residual (v3_stage2) without losing exact linearity in the source.
+        inject (Step 4, opt-in): callable (layer_index, y) -> y applied after each post-branching layer,
+            so stage 2 can add the projected basis inside the trunk without this forward being duplicated
+            there. Both default to the no-op, so every running chain is bit-identical. '''
         B = x.shape[0]
         s = s.reshape(B, -1)
         if self.spectral_head and cond.shape[-1] == 5:
@@ -264,11 +330,47 @@ class MIFNO_ND_3D(nn.Module):
             # at 50 Hz had this entry at 0, so trained checkpoints are unchanged at 50 Hz.
             cond = cond.clone()
             cond[:, 3] = 0
-        t_arr = None
-        if self.arrival_feats:    # dimensionless travel times: lengths in reference wavelengths, slowness in 1/V0
+        t_arr, t_shift, spread, phys = None, None, None, None
+        x_full = x
+        if self.geo_levels and x.shape[1] != int(self.D1s):
+            r = x.shape[1] // int(self.D1s)
+            assert x.shape[1] == r * int(self.D1s) and x.shape[2] == r * int(self.D2s), x.shape
+            x = x[:, ::r, ::r, ::r]           # nested node sub-grid: the 32^3 array of the same realisation
+        if self.arrival_feats or self.moveout_spread or self.source_phys:   # dimensionless travel times: lengths in reference wavelengths, slowness in 1/V0
             src = torch.stack([s[:, 0] * L_over_lam[:, 0], s[:, 1] * L_over_lam[:, 1], -s[:, 2] * L_over_lam[:, 2]], -1)
-            tp, ts = travel_times(torch.exp(x[..., 0].float()), src.float(), L=L_over_lam.float(), rec_order='yx')
-            t_arr = torch.stack([tp, ts], -1).to(x.dtype)                                    # (B, Y, X, 2) periods
+            tt = travel_times(torch.exp(x[..., 0].float()), src.float(), L=L_over_lam.float(), rec_order='yx',
+                              return_cube=self.source_phys)     # one relaxation for all three options
+            tp, ts = tt[0], tt[1]
+            if self.source_phys:
+                phys = source_phys_from_cube(x[..., 0], src, L_over_lam, tt[2], self.n_lambda_ref,
+                                             self.t_hat_ref, geo_yx=self.geo_yx)   # (B, N_PHYS, n1, n2, n3)
+            if self.moveout_spread:
+                X_, Y_ = x.shape[1], x.shape[2]
+                Lw = L_over_lam.float()
+                xg = (torch.arange(X_, device=x.device, dtype=torch.float32) + 0.5) * Lw[:, 0:1] / X_   # (B, X)
+                yg = (torch.arange(Y_, device=x.device, dtype=torch.float32) + 0.5) * Lw[:, 1:2] / Y_   # (B, Y)
+                dx = xg[:, None, :] - src[:, 0, None, None]                                  # (B, 1, X)
+                dy = yg[:, :, None] - src[:, 1, None, None]                                  # (B, Y, 1)
+                R = torch.sqrt(dx ** 2 + dy ** 2 + src[:, 2, None, None] ** 2)               # (B, Y, X) wavelengths
+                # floor at half the smallest cell so a surface force directly under a receiver cannot divide by 0
+                r_eps = 0.5 * (Lw / torch.tensor([X_, Y_, x.shape[3]], dtype=torch.float32,
+                                                 device=x.device)).min(dim=1).values[:, None, None]
+                R = R.clamp_min(r_eps)
+                spread = (R.mean(dim=(1, 2), keepdim=True) / R).clamp(max=10.0).to(x.dtype)  # (B, Y, X)
+                # 0.92 covers the ~4 % graph overestimate of travel_times; 0.75 periods of buffer before P
+                t_shift = (0.92 * tp - 0.75).clamp_min(0.0).to(x.dtype)                      # (B, Y, X) periods
+            if self.arrival_feats:
+                # the heads predict in the MOVEOUT-ALIGNED frame when moveout_spread is on, so the arrivals they
+                # are told about must be in that frame too: t_shift is removed from the trunk's time axis and
+                # restored only after bandlimit_resample. Giving the heads unaligned arrivals would point them at
+                # a sample index the aligned trace does not have the P onset at -- off by up to t_shift periods,
+                # which is the whole moveout of the array. (arrival_feats and moveout_spread have never been on
+                # together: B5/B6/B11 have no moveout, B13 has no arrival features. This makes the bundle safe.)
+                if t_shift is not None:
+                    t_arr = torch.stack([tp - t_shift.to(tp.dtype), ts - t_shift.to(tp.dtype)], -1).to(x.dtype)
+                else:
+                    t_arr = torch.stack([tp, ts], -1).to(x.dtype)                            # (B, Y, X, 2) periods
+        x = x_full
         if self.geo_yx:
             x = x.transpose(1, 2)
             L_over_lam = L_over_lam[:, [1, 0, 2]]
@@ -279,6 +381,8 @@ class MIFNO_ND_3D(nn.Module):
 
         for i in range(self.branching_index):
             x = self._run_layer(i, x)
+        if self.geo_levels:
+            x = resample3d(x, (int(self.D1s), int(self.D2s), int(self.D3s)))
 
         T_out = int(self.list_D3[-1]) if T_out is None else int(T_out)
         if self.cond_duration:   # window length in periods of fmax, relative to HEMEWS (6.4 s at 5 Hz)
@@ -290,10 +394,16 @@ class MIFNO_ND_3D(nn.Module):
         sc = torch.cat((s[:, :3] if self.green_heads else s, cond), dim=-1)
         s1 = self.MLP1(sc).reshape(B, 1, self.T1, self.T2)
         s3 = self.modif_dim_source(self.Conv3(self.Conv2(s1).unsqueeze(1)))
+        if self.source_phys:
+            p = phys if phys.shape[-3:] == s3.shape[-3:] else \
+                F.interpolate(phys.float(), size=tuple(s3.shape[-3:]), mode='trilinear', align_corners=False)
+            s3 = s3 + self.phys_proj(p.to(s3.dtype))
         y = torch.cat((x + s3, x - s3, x * s3), dim=1)
 
         for i in range(self.branching_index, self.n_layers):
             y = self._run_layer(i, y)
+            if inject is not None:
+                y = inject(i, y)
         if self.padding != 0:
             y = y[..., :-self.padding, :-self.padding, :]
 
@@ -319,13 +429,33 @@ class MIFNO_ND_3D(nn.Module):
         uE = self.QE(yf, *mods[0])
         uN = self.QN(yf, *mods[1])
         uZ = self.QZ(yf, *mods[2])
+        G = torch.stack((uE, uN, uZ), 1) if return_basis else None   # (B, 3, X, Y, T, n_basis), pre-contraction
         if self.green_heads:        # combine the basis Green's functions with the unit source vector
             w = s[:, 3:3 + self.green_heads][:, None, None, None, :]
             uE, uN, uZ = ((u_ * w).sum(-1, keepdim=True) for u_ in (uE, uN, uZ))
         if self.amp_head:
             g = self.gain(y, sc).exp()[:, :, :, None, :]                 # (B, X, Y, 1, 3)
             uE, uN, uZ = uE * g[..., 0:1], uN * g[..., 1:2], uZ * g[..., 2:3]
+            if G is not None:   # the gain is mechanism-independent, so scaling the basis by it and then
+                G = G * g.permute(0, 4, 1, 2, 3)[..., None]   # contracting is the same as the other order
         if self.spectral_head:      # exact band-limited resampling to T_out over the same window (periods)
             W = float(T_out * dt_hat.reshape(-1)[0])
             uE, uN, uZ = (bandlimit_resample(u_[..., 0], T_out, W, self.f_cut)[..., None] for u_ in (uE, uN, uZ))
-        return uE, uN, uZ
+        if self.moveout_spread:
+            # the output step is the window over T_out, i.e. dt_hat -- NOT dt_head, which is the native
+            # trunk step and differs from it whenever T_out is not the trunk length (the 100 Hz case).
+            dts = float(dt_hat.reshape(-1)[0])
+            uE, uN, uZ = (self._restore_moveout(u_, t_shift, spread, dts) for u_ in (uE, uN, uZ))
+        return (uE, uN, uZ, G) if return_basis else (uE, uN, uZ)
+
+    @staticmethod
+    def _restore_moveout(u, t_shift, spread, dt_hat):
+        ''' delay each receiver by its own t_shift and restore geometric spreading. Zero padded to 2 T so the
+        circular shift cannot wrap; a pure phase ramp plus a per-receiver scalar, so no frequency content is
+        created and an exactly band-limited input stays exactly band-limited. '''
+        T = u.shape[-2]
+        U = torch.fft.rfft(u[..., 0].float(), n=2 * T, dim=-1)
+        f = torch.fft.rfftfreq(2 * T, dt_hat, device=u.device)                      # 1 / period
+        U = U * torch.exp(-2j * math.pi * f * t_shift[..., None].float())
+        y = torch.fft.irfft(U, n=2 * T, dim=-1)[..., :T]
+        return (y * spread[..., None].float()).to(u.dtype)[..., None]

@@ -1,0 +1,280 @@
+<title>MIFNO Comparison Results</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one 80ch reading column; wide tables scroll inside their own box. */
+:root {
+  --bg: #f6f8fa; --fg: #1a1f26; --muted: #5a6472; --panel: #ffffff; --rule: #d8dee6;
+  --accent: #0b6e8f; --best: #e2f2ea; --best-fg: #136b3c; --bad: #fbe9e7; --bad-fg: #a23b2a;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161b; --fg: #e7ecf1; --muted: #9aa5b3; --panel: #1a2027; --rule: #2d353f;
+    --accent: #5cc3e2; --best: #173527; --best-fg: #7fd6a4; --bad: #3a1f1b; --bad-fg: #f0a090; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161b; --fg: #e7ecf1; --muted: #9aa5b3; --panel: #1a2027; --rule: #2d353f;
+  --accent: #5cc3e2; --best: #173527; --best-fg: #7fd6a4; --bad: #3a1f1b; --bad-fg: #f0a090; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15.5px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2rem 4rem;
+}
+main { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 2.6rem; }
+header, section { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; }
+.eyebrow { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); margin: 0; line-height: 1.15; font-weight: 600; text-wrap: balance; }
+h2 { font-size: 1.3rem; margin: 0; font-weight: 600; text-wrap: balance; border-top: 1px solid var(--rule); padding-top: 1.4rem; }
+h3 { font-size: 1.02rem; margin: 0.4rem 0 0; font-weight: 600; }
+p, ul { margin: 0; max-width: 80ch; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.lead { color: var(--muted); font-size: 1.05rem; }
+.note { color: var(--muted); font-size: 0.88rem; }
+code { font-family: var(--f-mono); font-size: 0.86em; }
+nav { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.9rem; }
+nav a { color: var(--accent); text-decoration: none; }
+nav a:hover, nav a:focus-visible { text-decoration: underline; }
+.tw { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+table { border-collapse: collapse; font-size: 0.88rem; width: 100%; }
+th, td { padding: 0.38rem 0.65rem; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+td.l { text-align: left; white-space: normal; min-width: 14rem; }
+thead th { font-size: 0.76rem; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; }
+tbody tr:last-child td { border-bottom: 0; }
+td { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+td:first-child, td.l { font-family: var(--f-body); }
+td.b { background: var(--best); color: var(--best-fg); font-weight: 500; }
+td.x { background: var(--bad); color: var(--bad-fg); }
+tr.sep td { border-top: 2px solid var(--rule); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+figure img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
+figcaption { color: var(--muted); font-size: 0.88rem; max-width: 80ch; }
+.img-dark { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .img-dark { display: block; } :root:not([data-theme="light"]) .img-light { display: none; } }
+:root[data-theme="dark"] .img-dark { display: block; }
+:root[data-theme="dark"] .img-light { display: none; }
+.tall { max-height: 820px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; }
+.tall img { border: 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; }
+.kpi { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 0.8rem 1rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.kpi b { font-family: var(--f-mono); font-size: 1.35rem; font-weight: 500; }
+.kpi span { color: var(--muted); font-size: 0.85rem; }
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">FreqNO-DPS · MIFNO on HEMEWS-3D and SEM3D campaign v3 · status 10 Dec 2026</div>
+  <h1>MIFNO Comparison Results</h1>
+  <p class="lead">Every comparison run since November, with SEM3D as the reference throughout. The metric is relative L1 summed over E, N, Z (3.0 = predicting zeros); lower is better. Green cells mark the best value in a column, red cells a failure.</p>
+  <nav>
+    <a href="#hemews">1 HEMEWS-3D</a><a href="#time">2 Time window</a><a href="#ablation">3 v3 ablations</a>
+    <a href="#struct">4 Invariances</a><a href="#rise">5 Rise times</a><a href="#force">6 Forces and FWI</a>
+    <a href="#fault">7 Extended faults</a><a href="#finals">8 Final runs</a>
+  </nav>
+  <div class="kpis">
+    <div class="kpi"><b>1.416</b><span>best HEMEWS-3D validation: ND width 64, 16 layers, 160 epochs (was 1.575)</span></div>
+    <div class="kpi"><b>2.543</b><span>best v3 ablation validation: B14 bundle (B9 2.684, B0 2.959)</span></div>
+    <div class="kpi"><b>5 × 10⁻⁷</b><span>superposition error with Green heads (24–39 % without)</span></div>
+    <div class="kpi"><b>1.65 vs 2.61</b><span>surface forces vs moment tensors on the same model</span></div>
+  </div>
+</header>
+
+<section id="hemews">
+  <h2>1 · HEMEWS-3D database (original data, test n = 1000)</h2>
+  <h3>ND vs vanilla</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Model</th><th>Width</th><th>Test rel. L1</th><th>|log10 PGV| error</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td>Vanilla MIFNO</td><td>16</td><td>1.81</td><td>–</td><td class="l">published recipe</td></tr>
+      <tr><td>ND run 2</td><td>16</td><td>1.72</td><td>–</td><td class="l">without time features 1.85 (time features ≈ 7 %)</td></tr>
+      <tr><td>ND + wiggle / corr / causal losses</td><td>16</td><td>1.70–1.71</td><td>–</td><td class="l">no gain</td></tr>
+      <tr><td>ND + BSP loss from scratch</td><td>32</td><td class="x">2.03</td><td>–</td><td class="l">PGV × 2.4 and precursors</td></tr>
+      <tr><td>Vanilla, same recipe</td><td>32</td><td>1.589</td><td>0.046</td><td class="l"></td></tr>
+      <tr><td>Vanilla, rescaled by M0</td><td>32</td><td>1.588</td><td>–</td><td class="l">exact at every M0, since HEMEWS has M0 = 1</td></tr>
+      <tr><td>ND run 3</td><td>32</td><td class="b">1.575</td><td class="b">0.037</td><td class="l"></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Magnitude and mechanism (n = 300)</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Model</th><th>M0 × 0.01</th><th>× 0.1</th><th>× 1</th><th>× 10</th><th>× 100</th><th>Superposition error</th><th>Odd symmetry</th></tr></thead>
+    <tbody>
+      <tr><td>Vanilla width 32</td><td class="x">32.0</td><td class="x">3.7</td><td>1.59</td><td class="x">3.0</td><td class="x">3.4</td><td>0.34</td><td>0.30</td></tr>
+      <tr><td>Vanilla, rescaled by M0</td><td>1.588</td><td>1.588</td><td>1.588</td><td>1.588</td><td>1.588</td><td>0.18</td><td>0.30</td></tr>
+      <tr><td>ND width 32</td><td>1.574</td><td>1.574</td><td>1.574</td><td>1.574</td><td>1.574</td><td class="b">0.066</td><td class="b">0.10</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Width × depth sweep (60 epochs, 27k samples with D4 rotations, validation rel. L1)</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Width</th><th>8 layers</th><th>12 layers</th><th>16 layers</th><th>24 layers</th></tr></thead>
+    <tbody>
+      <tr><td>16</td><td>2.45</td><td>2.22</td><td>2.17</td><td>2.00</td></tr>
+      <tr><td>32</td><td>2.12</td><td>1.86</td><td>1.90</td><td>1.93</td></tr>
+      <tr><td>48</td><td>1.97</td><td>1.72</td><td>1.65</td><td>1.77</td></tr>
+      <tr><td>64</td><td>1.87</td><td>1.66</td><td class="b">1.61</td><td>1.69</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Width drives accuracy;</b> 12–16 layers is best and 24 layers hurts from width 32 on.</li>
+    <li><b>Width 64, 16 layers, trained 160 epochs: validation 1.416</b>, the best HEMEWS-3D number so far (ND width 32: 1.575).</li>
+    <li>At equal width ND and vanilla are within 1 %. ND's advantage is structural (exact M0 and sign, better superposition), not accuracy.</li>
+  </ul>
+</section>
+
+<section id="time">
+  <h2>2 · Time window and time step (new SEM3D set, 12.8 s records)</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Model</th><th>3.2 s</th><th>6.4 s</th><th>9.6 s</th><th>12.8 s</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td>E1, full window, with time features</td><td>–</td><td>–</td><td>–</td><td>2.45</td><td class="l">no time features: 2.41</td></tr>
+      <tr><td>E1 cut to 6.4 s</td><td>–</td><td>2.27</td><td>–</td><td>–</td><td class="l">querying E1 natively at 6.4 s: 3.7 with 38 % precursor energy</td></tr>
+      <tr><td>E2, variable windows</td><td>2.35</td><td>2.44</td><td>–</td><td>2.48</td><td class="l">same as cutting the full prediction</td></tr>
+      <tr><td>E3 with physical time modes</td><td class="b">2.08</td><td>2.34</td><td class="x">2.97–3.12 between</td><td class="x">2.92</td><td class="l">breaks at non-integer window ratios</td></tr>
+      <tr><td>E3 without physical time modes</td><td>2.93</td><td>…</td><td>…</td><td>2.49</td><td class="l">smooth, monotone over all windows</td></tr>
+      <tr><td>e2_mix (12.8 s in the crops)</td><td>–</td><td>–</td><td>–</td><td class="b">2.496</td><td class="l">holds the longest window</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Physical time modes</b> interpolate complex Fourier weights at fractional mode indices, so the phase is lost between trained windows. Use them only at trained windows or integer ratios, or drop them.</li>
+    <li><b>Time step:</b> before the spectral head (B0, B1), a 100 Hz query differs from the 50 Hz one by 162–188 %. With the spectral head (B2 onward) the difference is 0.6–0.9 %, and the 100 Hz error vs SEM3D equals the 50 Hz one.</li>
+  </ul>
+</section>
+
+<section id="ablation">
+  <h2>3 · v3 ablations B0–B14 (60 epochs, 9,700 samples, width 32, 12 layers)</h2>
+  <p>Point-source test on the realistic random-field set, n = 400. Columns: overall error, frequency bands, last time window, and the PGV bias (log10 predicted / true; −0.30 means half the true peak).</p>
+  <div class="tw"><table>
+    <thead><tr><th>Run</th><th>Adds</th><th>rel. L1</th><th>0–1 Hz</th><th>1–2</th><th>2–3</th><th>3–5 Hz</th><th>7.5–10 s</th><th>log10 PGV</th></tr></thead>
+    <tbody>
+      <tr><td>B0</td><td class="l">previous recipe</td><td>2.968</td><td>2.689</td><td>2.772</td><td>2.865</td><td>2.948</td><td>3.130</td><td class="x">−0.569</td></tr>
+      <tr><td>B1</td><td class="l">geology / receiver transpose fix</td><td>2.917</td><td>2.674</td><td>2.698</td><td>2.775</td><td>2.872</td><td>3.128</td><td>−0.370</td></tr>
+      <tr><td>B2</td><td class="l">+ spectral head + Green's-function output</td><td>2.816</td><td>2.351</td><td>2.394</td><td>2.558</td><td>2.754</td><td>3.165</td><td>−0.348</td></tr>
+      <tr><td>B3</td><td class="l">B2 + band loss</td><td>2.758</td><td>1.974</td><td>2.263</td><td>2.467</td><td>2.687</td><td>3.174</td><td>−0.368</td></tr>
+      <tr><td>B4</td><td class="l">B2 + AGC loss</td><td>2.754</td><td>2.188</td><td>2.303</td><td>2.478</td><td>2.688</td><td class="b">3.106</td><td>−0.321</td></tr>
+      <tr><td>B5</td><td class="l">B2 + arrival features</td><td>2.754</td><td>2.171</td><td>2.267</td><td>2.455</td><td>2.677</td><td>3.172</td><td>−0.313</td></tr>
+      <tr><td>B6</td><td class="l">B2 + all three</td><td>2.745</td><td class="b">1.968</td><td>2.266</td><td>2.476</td><td>2.688</td><td>3.109</td><td>−0.366</td></tr>
+      <tr><td>B7</td><td class="l">B2 + linear Green heads</td><td>2.721</td><td>2.093</td><td>2.223</td><td>2.408</td><td>2.636</td><td>3.167</td><td>−0.317</td></tr>
+      <tr><td>B8</td><td class="l">B7 + 60 time modes in last layers</td><td>2.724</td><td>2.082</td><td>2.211</td><td>2.416</td><td>2.646</td><td>3.162</td><td>−0.304</td></tr>
+      <tr><td>B9</td><td class="l">B7 + full-bandwidth latent</td><td>2.687</td><td>2.058</td><td>2.160</td><td>2.355</td><td>2.598</td><td>3.154</td><td>−0.275</td></tr>
+      <tr><td>B10</td><td class="l">B9 + third-axis FFT fix</td><td>2.724</td><td>2.115</td><td>2.208</td><td>2.409</td><td>2.643</td><td>3.167</td><td>−0.307</td></tr>
+      <tr><td>B11</td><td class="l">B9 + B6's losses and arrival features</td><td>2.680</td><td>1.827</td><td>2.134</td><td>2.363</td><td>2.608</td><td>3.110</td><td>−0.310</td></tr>
+      <tr><td>B13</td><td class="l">B9 + moveout and 1/R spreading removed</td><td class="b">2.664</td><td>2.089</td><td class="b">2.157</td><td class="b">2.329</td><td class="b">2.561</td><td>3.160</td><td class="b">−0.264</td></tr>
+      <tr class="sep"><td>B14</td><td class="l">bundle: B13 + B11 + source physics + grid fix, 256 tail</td><td colspan="7" class="l">validation 2.543 (B9 2.684, B11 2.675, B13 2.658); test suite not run yet</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>The largest gains</b> are the transpose fix, the Green's-function output, the linear Green heads, and the full-bandwidth latent.</li>
+    <li><b>Each loss owns one defect.</b> The band loss fixes 0–1 Hz (2.35 → 1.97) but costs a little PGV. AGC helps the late window and PGV. Green heads give the best PGV and overall error.</li>
+    <li><b>The FFT fix (B10) did not help</b> (2.724 vs 2.687). The two FFT defects are real, but the trained models had adapted to them.</li>
+    <li><b>B14 bundle</b> is the best validation result of the campaign: −5.3 % vs B9, the largest single step since B2.</li>
+    <li><b>Late window above 3 for every model</b> (7.5–10 s). The late coda is still worse than predicting zero. The information floor of the pipeline is 0.89, so this is reducible.</li>
+    <li><b>No overfitting:</b> validation is below training for B2–B14.</li>
+  </ul>
+  <figure>
+    <div class="tall"><img src="img/fig6_waveforms_components.png" alt="Three-component waveforms at the median receiver for B0 to B13 and the ND final against SEM3D for test sample 29022" loading="lazy"></div>
+    <figcaption>Test sample 29022, median receiver (6.4 km), E, N, Z for every ablation and the ND final (black: SEM3D). Each trace is normalised by the true peak; "pk" is the predicted fraction of the true peak. B13 and the ND final recover the most amplitude (N peak 0.89–0.90).</figcaption>
+  </figure>
+</section>
+
+<section id="struct">
+  <h2>4 · Invariances (all 13 v3 variants)</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Property</th><th>B0–B6</th><th>B7–B14 and finals</th></tr></thead>
+    <tbody>
+      <tr><td>M0 × 0.01 … × 100</td><td>exact (identical to 10 decimals)</td><td>exact</td></tr>
+      <tr><td>Sign flip −M</td><td class="x">differs (B0 2.961 vs 2.945)</td><td class="b">exact</td></tr>
+      <tr><td>Superposition |G(A)+G(B)−G(A+B)| / |G(A+B)|</td><td class="x">0.24–0.39</td><td class="b">≈ 5 × 10⁻⁷</td></tr>
+      <tr><td>100 Hz vs 50 Hz query</td><td class="x">B0/B1 162–188 %; B2–B6 0.6–0.8 %</td><td>0.7–0.9 % (B13 1.7 %)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Only models with Green heads can be superposed, so only those are used for extended faults, inversion and FWI.</p>
+</section>
+
+<section id="rise">
+  <h2>5 · Rise times by convolution (23 SEM3D events at each rise time)</h2>
+  <p>Trained at 0.13 s. For other rise times the predicted Green's function is convolved with the new source time function and compared with a SEM3D run at that rise time.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Model</th><th>1.0 s</th><th>0.56 s</th><th>0.28 s</th><th>0.13 s (trained)</th></tr></thead>
+    <tbody>
+      <tr><td>HEMEWS ND width 32 (older pipeline)</td><td>2.21</td><td>2.54</td><td>2.88</td><td>3.09</td></tr>
+      <tr><td>HEMEWS vanilla width 32</td><td>2.27</td><td>2.60</td><td>2.93</td><td>3.13</td></tr>
+      <tr class="sep"><td>B0 (divides by the training source)</td><td class="x">5.39</td><td class="x">3.76</td><td>3.09</td><td>2.96</td></tr>
+      <tr><td>B1</td><td class="x">5.92</td><td class="x">3.99</td><td>3.12</td><td>2.92</td></tr>
+      <tr><td>B2 (Green's-function output)</td><td>2.68</td><td>2.65</td><td>2.72</td><td>2.80</td></tr>
+      <tr><td>B6</td><td>2.30</td><td>2.43</td><td>2.58</td><td>2.69</td></tr>
+      <tr><td>B9</td><td>2.38</td><td>2.41</td><td>2.53</td><td>2.64</td></tr>
+      <tr><td>ND final (epoch 37)</td><td class="b">2.08</td><td class="b">2.23</td><td class="b">2.41</td><td class="b">2.54</td></tr>
+      <tr><td>Vanilla final (epoch 28)</td><td>2.09</td><td>2.25</td><td>2.43</td><td>2.56</td></tr>
+    </tbody>
+  </table></div>
+  <p>With the Green's-function output, no rise time is worse than the trained one. Longer rise times are easier because the energy shifts below 2 Hz, where the model is most accurate. Before v3, dividing by the training source blew up at long rise times.</p>
+</section>
+
+<section id="force">
+  <h2>6 · Surface forces and FWI acquisition</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Model</th><th>Moment tensor</th><th>Surface force</th><th>Force 0–1 Hz</th><th>Force 7.5–10 s</th><th>Force log10 PGV</th><th>FWI set (10 geologies × 25 forces)</th></tr></thead>
+    <tbody>
+      <tr><td>ND final (epoch 37)</td><td>2.615</td><td>1.705</td><td>0.979</td><td>2.116</td><td>−0.067</td><td>1.593</td></tr>
+      <tr><td>Vanilla final (epoch 28)</td><td>2.629</td><td>1.698</td><td>0.966</td><td>2.105</td><td>−0.066</td><td>1.583</td></tr>
+      <tr class="sep"><td>Stage 1: ND at epoch 50 (n = 250)</td><td>–</td><td>1.681</td><td>0.956</td><td>2.127</td><td>−0.060</td><td>1.560</td></tr>
+      <tr><td>Stage 1 + stage-2 Green residual</td><td>–</td><td class="b">1.648</td><td class="b">0.919</td><td class="b">2.105</td><td class="b">−0.046</td><td class="b">1.535</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Forces are 35 % easier than moment tensors</b> on the same model, and the PGV bias nearly disappears (1.17× vs 2.3× underprediction). The PGV deficit is specific to moment sources.</li>
+    <li><b>FWI error by geology</b> ranges from 0.80 to 2.06 (stage 2), so accuracy depends strongly on the medium.</li>
+    <li><b>The stage-2 residual</b> on the frozen stage 1 gains 2 % everywhere and keeps exact linearity.</li>
+  </ul>
+</section>
+
+<section id="fault">
+  <h2>7 · Extended faults: RIK slip in SEM3D vs superposed MIFNO Green's functions</h2>
+  <p>RIKsrf builds the k⁻² kinematic fault, SEM3D simulates it as an extended source, and MIFNO (not retrained) predicts each subfault as a point source, convolved with its own moment rate.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Event</th><th>Model</th><th>MIFNO sum vs SEM3D fault</th><th>MIFNO centroid vs SEM3D fault</th><th>0–2.5 s</th><th>2.5–5 s</th><th>5–7.5 s</th><th>7.5–10 s</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="4">Mw 5.2, 4.2 × 4.5 km, 210 subfaults</td><td>E1 (older, deconvolution)</td><td>1.78</td><td>3.15*</td><td colspan="4">–</td></tr>
+      <tr><td>B9</td><td>2.28</td><td>3.34</td><td>1.66</td><td>1.96</td><td>3.17</td><td>3.11</td></tr>
+      <tr><td>B11</td><td class="b">1.97</td><td class="b">2.95</td><td>1.65</td><td class="b">1.70</td><td class="b">2.67</td><td class="b">2.80</td></tr>
+      <tr><td>B13</td><td>2.35</td><td>3.56</td><td class="b">1.53</td><td>2.04</td><td>3.22</td><td>3.28</td></tr>
+      <tr class="sep"><td rowspan="3">Mw 4.0, 1.2 × 1.2 km, 16 subfaults</td><td>B9</td><td>2.47</td><td>2.61</td><td>1.98</td><td>2.71</td><td>3.15</td><td>3.14</td></tr>
+      <tr><td>B11</td><td class="b">2.46</td><td class="b">2.60</td><td>1.97</td><td>2.71</td><td class="b">3.07</td><td>3.13</td></tr>
+      <tr><td>B13</td><td>2.47</td><td>2.61</td><td class="b">1.93</td><td>2.75</td><td>3.18</td><td>3.16</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">* SEM3D centroid point source vs SEM3D fault. That is the error of the point-source approximation itself: 3.15 at Mw 5.2 and 1.69 at Mw 4.0.</p>
+  <ul>
+    <li><b>Superposition beats the centroid</b> by about 1 unit at Mw 5.2, so finite-fault effects are captured by summing Green's functions.</li>
+    <li><b>Superposing does not add error</b> (Mw 5.2): B11 errs 1.97 on the fault vs 2.00 on the SEM3D centroid point source.</li>
+    <li><b>Only one geology and two magnitudes so far.</b> This test is too small to rank models; more Mw 4.5–5.5 events are pending.</li>
+  </ul>
+  <figure>
+    <img class="img-light" src="img/fault_ev_129000_light.png" alt="East velocity at three receivers for the Mw 5.2 fault: SEM3D fault, SEM3D centroid, and B9, B11, B13 sums of 210 subfaults" loading="lazy">
+    <img class="img-dark" src="img/fault_ev_129000_dark.png" alt="East velocity at three receivers for the Mw 5.2 fault: SEM3D fault, SEM3D centroid, and B9, B11, B13 sums of 210 subfaults" loading="lazy">
+    <figcaption>Mw 5.2 RIK fault, uE at 0.1, 3.9 and 7.9 km from the centroid. The summed subfaults follow the fault's waveform shape and timing, which the centroid point source (dashed) misses. The largest pulse at 7.9 km is still under-predicted by about 2.5×.</figcaption>
+  </figure>
+</section>
+
+<section id="finals">
+  <h2>8 · Final runs (moment tensors + surface forces, 40k samples, 100 epochs)</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Run</th><th>Epoch</th><th>Validation rel. L1 (physical)</th><th>State</th></tr></thead>
+    <tbody>
+      <tr><td>ND, width 32</td><td>85 / 100</td><td>1.996</td><td class="l">waiting in the A100 queue for its last segment</td></tr>
+      <tr><td>Vanilla twin, width 32</td><td>88 / 100</td><td class="b">1.973</td><td class="l">waiting</td></tr>
+      <tr><td>ND, width 48</td><td>52 / 100</td><td>1.989</td><td class="l">waiting; already level with width 32 at epoch 85</td></tr>
+    </tbody>
+  </table></div>
+  <p>These validation numbers mix moment and force samples, so they are not comparable with sections 3–7. On the same point test as section 3, the ND final at epoch 37 (2.61) already beat every ablation, including B13 (2.66), but it also had 4× more data. ND and vanilla remain within 1 % on every test; vanilla is slightly ahead on validation.</p>
+  <h3>Next</h3>
+  <ul>
+    <li>Run the full SEM3D suite on B14 and on the finals once they reach 100 epochs.</li>
+    <li>If B14's lead holds on the test set, train the bundle on the full 40k campaign.</li>
+    <li>Add more RIK fault events (Mw 4.5–5.5, several geologies), so the fault comparison can rank models.</li>
+  </ul>
+</section>
+</main>

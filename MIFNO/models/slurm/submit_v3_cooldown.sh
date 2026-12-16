@@ -26,11 +26,13 @@ B6=$L/models/bestmodel-MIFNO_ND3D-moment-dv32-12layers-S32-T320-learningrate0p00
 BASE="@t_hat_ref 50 @grad_ckpt @w_trace 0.5 @w_dt 0.5 @w_stft 0.25 @aux_ramp_epochs 0 @augment @scheduler cosine @warmup_epochs 1 @ema_decay 0.999 @time_decim 2 @val_decim 2 @no_time_features"
 B6FLAGS="@geo_yx @spectral_head @stf_layer $STF @w_band 1 @w_agc 0.5 @arrival_features"
 declare -A PROXY=( [cool]=0 [ctl]=1 )
+# SEED=n repeats the pair with another initialisation; the tag keeps the runs apart.
+SEEDTAG=""; [ "${SEED:-0}" != 0 ] && SEEDTAG="-s${SEED}"
 for run in "$@"; do
     [ -n "${PROXY[$run]+x}" ] || { echo "unknown arm $run (use cool or ctl)"; exit 1; }
     if [ "${SMOKE:-0}" = 1 ]; then Q="--qos=qos_gpu_a100-dev --time=00:50:00 --gres=gpu:1 --cpus-per-task=16"; SM=1; NG=1
     else Q="--qos=qos_gpu_a100-t3 --time=06:00:00 --gres=gpu:4 --cpus-per-task=32"; SM=0; NG=4; fi
     sbatch --parsable -A yuw@a100 -C a100 $Q --job-name=v3_cd_$run \
-        --export=ALL,SMOKE=$SM,MODEL=MIFNO_ND,DV=32,NLAYERS=12,LR=0.000183,CLIP=10,EPOCHS=12,NTRAIN=9700,NVAL=960,T_OUT=1000,TRAIN_DIR=$S/train,VAL_DIR=$S/val,D3_TAIL="64 128 256 500",M3_TAIL="16 32 60 60",TAG=-v3-B6ft-$run,INIT=$B6,EXTRA_ARGS="$BASE $B6FLAGS @cooldown_frac 1 @cooldown_proxy ${PROXY[$run]}" \
+        --export=ALL,SMOKE=$SM,MODEL=MIFNO_ND,DV=32,NLAYERS=12,LR=0.000183,CLIP=10,EPOCHS=12,NTRAIN=9700,NVAL=960,T_OUT=1000,TRAIN_DIR=$S/train,VAL_DIR=$S/val,D3_TAIL="64 128 256 500",M3_TAIL="16 32 60 60",TAG=-v3-B6ft-$run${SEEDTAG},INIT=$B6,EXTRA_ARGS="$BASE $B6FLAGS @cooldown_frac 1 @cooldown_proxy ${PROXY[$run]} @seed ${SEED:-0}" \
         $(dirname "$0")/train_mifno_nd_h100.slurm
 done

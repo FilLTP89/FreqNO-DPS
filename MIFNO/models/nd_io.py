@@ -7,9 +7,13 @@ from v3_ops import OutputLayer
 _OL = OutputLayer()
 
 
-def load_nd(ckpt, arch, device='cpu'):
+def load_nd(ckpt, arch, device='cpu', strict=True, arch_overrides=None):
+    ''' strict / arch_overrides: for the opt-in v3 flags, build a model with a flag the checkpoint predates and
+    load the shared weights (the new module stays at its zero-init). Defaults leave every caller unchanged. '''
     A = json.load(open(arch))
     ar, sc = A['architecture'], A['scaling']
+    if arch_overrides:
+        ar = dict(ar, **arch_overrides)
     iv = lambda k: [int(v) for v in ar[k]]
     model = MIFNO_ND_3D(iv('list D1'), iv('list D2'), iv('list D3'), iv('list M1'), iv('list M2'), iv('list M3'),
                         int(ar['dv']), output_dim=1, source_dim=int(ar['source dim']),
@@ -22,12 +26,17 @@ def load_nd(ckpt, arch, device='cpu'):
                         time_modes_physical=bool(ar.get('time modes physical') or False),
                         t_hat_ref=float(sc.get('t_hat_ref') or 32.0),
                         geo_yx=bool(ar.get('geo yx') or False), arrival_feats=bool(ar.get('arrival features') or False),
+                        fft_fix=bool(ar.get('fft fix') or False),
+                        moveout_spread=bool(ar.get('moveout spread') or False),
+                        source_phys=bool(ar.get('source phys') or False),
+                        grid_fix=bool(ar.get('grid fix') or False),
                         spectral_head=bool(ar.get('spectral head') or False), f_cut=float(ar.get('f cut') or 1.2),
-                        green_heads=int(ar.get('green heads') or 0))
+                        green_heads=int(ar.get('green heads') or 0),
+                        geo_levels=bool(ar.get('geo levels') or False))
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']
-    model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
+    model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()}, strict=strict)
     model.stf_layer = ar.get('stf layer') or ''      # v3: the network predicts the Green's function
     model.fmax_hz = float(ar.get('fmax') or 5.0)
     model.fixed_scales = bool(ar.get('fixed scales') or False)     # vanilla twin: scaling.model_inputs(fixed=True)
@@ -44,7 +53,7 @@ def apply_stf(model, out, dt_hat, stf=None):
     return tuple(_OL(o[..., 0], stf or model.stf_layer, dt_s)[..., None] for o in out)
 
 
-def load_vanilla(ckpt, arch, device='cpu'):
+def load_vanilla(ckpt, arch, device='cpu', strict=True):
     ''' original MIFNO_3D (HEMEWS-normalised inputs; output = u * norm_constant_distance_Vs) '''
     from mifno_model import MIFNO_3D
     A = json.load(open(arch))
@@ -58,7 +67,7 @@ def load_vanilla(ckpt, arch, device='cpu'):
         state = state['model']
     if isinstance(state, dict) and 'state_dict' in state:
         state = state['state_dict']
-    model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()})
+    model.load_state_dict({k.replace('module.', ''): v for k, v in state.items()}, strict=strict)
     return model.to(device).eval(), A['data']
 
 
