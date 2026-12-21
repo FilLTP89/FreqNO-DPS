@@ -40,7 +40,11 @@ def load_nd(ckpt, arch, device='cpu', strict=True, arch_overrides=None):
                         geo_alias_grid=int(ar.get('geo alias grid') or 64),
                         geo_strict_g1=bool(ar.get('geo strict g1') or False),
                         time_film=bool(ar.get('time film') or False),
-                        latent_pst=bool(ar.get('latent pst') or False))
+                        latent_pst=bool(ar.get('latent pst') or False),
+                        xy_coupled_2d=bool(ar.get('xy coupled 2d') or False),
+                        xy_modes=int(ar.get('xy modes') or 12),
+                        xy_bottleneck=int(ar.get('xy bottleneck') or 16),
+                        polar_feats=bool(ar.get('polar feats') or False))
     state = torch.load(ckpt, map_location='cpu')
     if isinstance(state, dict) and 'model' in state:          # resumable checkpoint: prefer EMA weights
         state = state.get('ema') or state['model']

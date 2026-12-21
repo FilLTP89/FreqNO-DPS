@@ -62,6 +62,83 @@ class FiLMHead(nn.Module):
         return self.fc2(F.gelu(h))
 
 
+class CoupledXY2DSpectral(nn.Module):
+    """Zero-init coupled 2D (k_y, k_x) isotropic-disk spectral + local 3x3 (y, x) depthwise conv residual
+    for post-branching receiver-plane trunk layers (B, C, Y, X, T).
+    Couples k_y and k_x non-separably across ALL propagation azimuths (including +-45 deg diagonals) inside
+    a circular Fourier disk sqrt(k_y^2 + k_x^2) <= modes, while keeping time T untouched (exact dt invariance),
+    leaving geology layers untouched (exact G1 invariance), and remaining mechanism-blind (exact R3 linearity).
+    Zero-init proj_out ensures bit-exact 0.0 at init with strictly non-zero initial gradient."""
+    def __init__(self, channels, bottleneck=16, modes=12):
+        super().__init__()
+        self.bottleneck = int(bottleneck)
+        self.modes = int(modes)
+        self.proj_in = nn.Conv3d(channels, self.bottleneck, kernel_size=1)
+        scale = 1.0 / math.sqrt(self.bottleneck * self.modes)
+        self.w_pos = nn.Parameter(scale * torch.randn(self.modes, self.modes, self.bottleneck, self.bottleneck, 2))
+        self.w_neg = nn.Parameter(scale * torch.randn(self.modes, self.modes, self.bottleneck, self.bottleneck, 2))
+        ky_p = torch.arange(self.modes, dtype=torch.float32)[:, None]
+        ky_n = torch.arange(self.modes, 0, -1, dtype=torch.float32)[:, None]
+        kx = torch.arange(self.modes, dtype=torch.float32)[None, :]
+        self.register_buffer('mask_pos', ((ky_p ** 2 + kx ** 2) <= self.modes ** 2).float()[None, None, :, :, None])
+        self.register_buffer('mask_neg', ((ky_n ** 2 + kx ** 2) <= self.modes ** 2).float()[None, None, :, :, None])
+        self.dw3x3 = nn.Conv3d(self.bottleneck, self.bottleneck, kernel_size=(3, 3, 1),
+                               padding=(1, 1, 0), groups=self.bottleneck)
+        self.proj_out = nn.Conv3d(self.bottleneck, channels, kernel_size=1)
+        nn.init.zeros_(self.proj_out.weight)
+        nn.init.zeros_(self.proj_out.bias)
+
+    def forward(self, x):
+        B, C, Y, X, T = x.shape
+        z = self.proj_in(x)
+        Zf = torch.fft.rfft2(z.float(), dim=(2, 3), norm='ortho')
+        m = min(self.modes, Y // 2, X // 2)
+        out_f = torch.zeros_like(Zf)
+        wp = torch.view_as_complex(self.w_pos[:m, :m].float())
+        wn = torch.view_as_complex(self.w_neg[-m:, :m].float())
+        out_f[:, :, :m, :m, :] = torch.einsum('biyxt,yxio->boyxt', Zf[:, :, :m, :m, :], wp) * self.mask_pos[:, :, :m, :m, :]
+        out_f[:, :, -m:, :m, :] = torch.einsum('biyxt,yxio->boyxt', Zf[:, :, -m:, :m, :], wn) * self.mask_neg[:, :, -m:, :m, :]
+        spec = torch.fft.irfft2(out_f, s=(Y, X), dim=(2, 3), norm='ortho').to(x.dtype)
+        loc = self.dw3x3(z)
+        return self.proj_out(F.gelu(spec + loc))
+
+
+N_POLAR = 9
+
+
+def compute_polar_feats(Y, X, src, L_over_lam, n_lambda_ref, device, dtype):
+    """Dimensionless source-centered cylindrical/polar receiver fields (B, Y, X, 9):
+    [r_h/n_lam, R/n_lam, 1/(1+r_h), |sz|/R, r_h/R, w*cos(phi), w*sin(phi), w^2*cos(2phi), w^2*sin(2phi)]
+    in receiver layout [Y, X] (geo_yx=True). Mechanism-blind -> exact R3, dt, and G1 invariance."""
+    Lw = L_over_lam.float()
+    xg = (torch.arange(X, device=device, dtype=torch.float32) + 0.5) * Lw[:, 0:1] / X   # (B, X) East
+    yg = (torch.arange(Y, device=device, dtype=torch.float32) + 0.5) * Lw[:, 1:2] / Y   # (B, Y) North
+    dx = xg[:, None, :] - src[:, 0, None, None].float()                                 # (B, 1, X)
+    dy = yg[:, :, None] - src[:, 1, None, None].float()                                 # (B, Y, 1)
+    sz = src[:, 2, None, None].float()                                                  # (B, 1, 1) <= 0
+    h_cell = (Lw[:, :2].min(dim=1).values / min(X, Y))[:, None, None]
+    eps = 0.25 * h_cell
+    rh = torch.sqrt(dx * dx + dy * dy + eps * eps)                                      # (B, Y, X)
+    R = torch.sqrt(dx * dx + dy * dy + sz * sz + eps * eps)                             # (B, Y, X)
+    wr = rh / torch.sqrt(rh * rh + (0.5 * h_cell) ** 2)
+    c1 = dx / rh
+    s1 = dy / rh
+    c2 = c1 * c1 - s1 * s1
+    s2 = 2.0 * c1 * s1
+    feats = torch.stack([
+        rh / float(n_lambda_ref),
+        R / float(n_lambda_ref),
+        1.0 / (1.0 + rh),
+        sz.abs() / R,
+        rh / R,
+        wr * c1,
+        wr * s1,
+        (wr * wr) * c2,
+        (wr * wr) * s2,
+    ], dim=-1)
+    return feats.to(dtype)
+
+
 class LatentPST(nn.Module):
     """Opt-in latent parametric spatial transformer (after Granados et al. 2023) on the trunk's receiver-plane
     features, before the Green heads. Driven by source position + conditioning only, one warp for all channels and
@@ -141,7 +218,8 @@ class MIFNO_ND_3D(nn.Module):
                  time_modes_physical=False, geo_yx=False, arrival_feats=False, spectral_head=False, f_cut=1.2, fft_fix=False,
                  green_heads=0, moveout_spread=False, source_phys=False, grid_fix=False, geo_levels=False,
                  geo_caps=False, geo_k_cap=16, geo_skip_z=8, geo_alias_free=False, geo_alias_grid=64,
-                 geo_strict_g1=False, time_film=False, latent_pst=False):
+                 geo_strict_g1=False, time_film=False, latent_pst=False,
+                 xy_coupled_2d=False, xy_modes=12, xy_bottleneck=16, polar_feats=False):
         super().__init__()
         self.geo_caps = bool(geo_caps)
         self.geo_k_cap = int(geo_k_cap)
@@ -151,6 +229,10 @@ class MIFNO_ND_3D(nn.Module):
         self.geo_strict_g1 = bool(geo_strict_g1)
         self.time_film = bool(time_film)
         self.latent_pst = bool(latent_pst)
+        self.xy_coupled_2d = bool(xy_coupled_2d)
+        self.xy_modes = int(xy_modes)
+        self.xy_bottleneck = int(xy_bottleneck)
+        self.polar_feats = bool(polar_feats)
         self.last_tt = None
         # geo_levels (multi-level geology, MLMC training after Rowbottom, Fresca et al. 2026): the geology layers
         # (before the branching index) run on the grid of the input, n^3 with n = 32 r, with at most n/2 modes per
@@ -306,6 +388,21 @@ class MIFNO_ND_3D(nn.Module):
         if self.latent_pst:
             # Granados et al. (2023) latent pST on trunk receiver plane: built last, zero-init -> exact 0.0 at init!
             self.pst = LatentPST(cond_dim + src_in, hidden=64)
+        if self.xy_coupled_2d:
+            # Coupled 2D (k_y, k_x) isotropic-disk spectral + 3x3 depthwise residual on post-branching trunk layers
+            bn = int(self.xy_bottleneck) if int(self.xy_bottleneck) > 0 else max(width // 2, 16)
+            self.xy2d = nn.ModuleList([
+                CoupledXY2DSpectral(3 * width, bottleneck=bn, modes=self.xy_modes)
+                for _ in range(branching_index, n_layers)
+            ])
+        if self.polar_feats:
+            # Source-centered cylindrical/polar fields injected via zero-init residual into trunk & Q-head FiLM
+            self.polar_trunk_proj = nn.Sequential(nn.Conv2d(N_POLAR, 32, 1), nn.GELU(), nn.Conv2d(32, 3 * width, 1))
+            nn.init.zeros_(self.polar_trunk_proj[-1].weight)
+            nn.init.zeros_(self.polar_trunk_proj[-1].bias)
+            self.polar_film_net = nn.Sequential(nn.Linear(N_POLAR, 64), nn.GELU(), nn.Linear(64, 3 * 2 * hidden_q))
+            nn.init.zeros_(self.polar_film_net[-1].weight)
+            nn.init.zeros_(self.polar_film_net[-1].bias)
 
     # ---------------------------------------------------------------- encodings
     def get_grid(self, shape, L_over_lam, device):
@@ -361,6 +458,8 @@ class MIFNO_ND_3D(nn.Module):
     def _layer(self, i, x):
         b, _ = self.spectral_layers[i](x)
         x = self.modif_layers[i](x) + b
+        if self.xy_coupled_2d and i >= self.branching_index:
+            x = x + self.xy2d[i - self.branching_index](x)
         if self.hfs_patch > 0:
             x = self.hfs[i](x)
         return x
@@ -390,14 +489,18 @@ class MIFNO_ND_3D(nn.Module):
             # at 50 Hz had this entry at 0, so trained checkpoints are unchanged at 50 Hz.
             cond = cond.clone()
             cond[:, 3] = 0
-        t_arr, t_shift, spread, phys = None, None, None, None
+        t_arr, t_shift, spread, phys, polar_map = None, None, None, None, None
         x_full = x
         if self.geo_levels and x.shape[1] != int(self.D1s):
             r = x.shape[1] // int(self.D1s)
             assert x.shape[1] == r * int(self.D1s) and x.shape[2] == r * int(self.D2s), x.shape
             x = x[:, ::r, ::r, ::r]           # nested node sub-grid: the 32^3 array of the same realisation
-        if self.arrival_feats or self.moveout_spread or self.source_phys:   # dimensionless travel times: lengths in reference wavelengths, slowness in 1/V0
+        if self.arrival_feats or self.moveout_spread or self.source_phys or self.polar_feats:
             src = torch.stack([s[:, 0] * L_over_lam[:, 0], s[:, 1] * L_over_lam[:, 1], -s[:, 2] * L_over_lam[:, 2]], -1)
+        if self.polar_feats:
+            X_, Y_ = x.shape[1], x.shape[2]
+            polar_map = compute_polar_feats(Y_, X_, src, L_over_lam, self.n_lambda_ref, x.device, x.dtype)
+        if self.arrival_feats or self.moveout_spread or self.source_phys:   # dimensionless travel times: lengths in reference wavelengths, slowness in 1/V0
             tt = travel_times(torch.exp(x[..., 0].float()), src.float(), L=L_over_lam.float(), rec_order='yx',
                               return_cube=self.source_phys)     # one relaxation for all three options
             tp, ts = tt[0], tt[1]
@@ -469,6 +572,11 @@ class MIFNO_ND_3D(nn.Module):
                 F.interpolate(phys.float(), size=tuple(s3.shape[-3:]), mode='trilinear', align_corners=False)
             s3 = s3 + self.phys_proj(p.to(s3.dtype))
         y = torch.cat((x + s3, x - s3, x * s3), dim=1)
+        if self.polar_feats and polar_map is not None:
+            pm = polar_map.permute(0, 3, 1, 2)                               # (B, 9, Y, X)
+            if pm.shape[-2:] != y.shape[2:4]:
+                pm = F.interpolate(pm.float(), size=tuple(y.shape[2:4]), mode='bilinear', align_corners=False).to(y.dtype)
+            y = y + self.polar_trunk_proj(pm)[..., None]                     # broadcast across D3s
 
         for i in range(self.branching_index, self.n_layers):
             y = self._run_layer(i, y)
@@ -510,6 +618,21 @@ class MIFNO_ND_3D(nn.Module):
                     gt = gt + g0[:, None, None, None, :]
                     bt = bt + b0[:, None, None, None, :]
                 new_mods.append((gt, bt))
+            mods = new_mods
+        if self.polar_feats and polar_map is not None:
+            gbp = self.polar_film_net(polar_map).reshape(B, X, Y, 1, 3, 2, self.hidden_q)
+            new_mods = []
+            for c in range(3):
+                gp, bp = gbp[..., c, 0, :], gbp[..., c, 1, :]
+                if mods[c][0] is not None:
+                    g0, b0 = mods[c]
+                    if g0.ndim == 2:
+                        gp = gp + g0[:, None, None, None, :]
+                        bp = bp + b0[:, None, None, None, :]
+                    else:
+                        gp = g0 + gp
+                        bp = b0 + bp
+                new_mods.append((gp, bp))
             mods = new_mods
         uE = self.QE(yf, *mods[0])
         uN = self.QN(yf, *mods[1])

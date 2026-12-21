@@ -72,6 +72,10 @@ p.add_argument('--geo_strict_g1', action='store_true', help='Strict G1 invarianc
 p.add_argument('--grid_fix', action='store_true', help='Use i/n coordinate grid instead of linspace(0,1,n)')
 p.add_argument('--time_film', action='store_true', help='Arm 2: arrival-relative Timewise FiLM at Q-heads')
 p.add_argument('--latent_pst', action='store_true', help='Arm 3: Granados et al. (2023) zero-init LatentPST')
+p.add_argument('--xy_coupled_2d', action='store_true', help='Track 2: coupled 2D (k_y, k_x) isotropic-disk spectral + 3x3 depthwise residual')
+p.add_argument('--xy_modes', type=int, default=12, help='Circular 2D Fourier disk radius in (k_y, k_x)')
+p.add_argument('--xy_bottleneck', type=int, default=16, help='Bottleneck channels for CoupledXY2DSpectral')
+p.add_argument('--polar_feats', action='store_true', help='Track 2: source-centered cylindrical/polar receiver fields in trunk + Q-head FiLM')
 p.add_argument('--w_prior', type=float, default=0.0, help='Arm 2: weight on physics-prior envelope loss E_prior')
 p.add_argument('--w_prior_force', type=float, default=0.0, help='Optional E_prior weight on surface-force stream (default 0)')
 p.add_argument('--mix_levels', action='store_true', help='Arm 1: 50/50 multi-resolution loss instead of MLMC telescoping')
@@ -121,6 +125,10 @@ def build(arch, init, geo_modes):
         ar['time film'] = True
     if args.latent_pst:
         ar['latent pst'] = True
+    if args.xy_coupled_2d:
+        ar['xy coupled 2d'] = True; ar['xy modes'] = int(args.xy_modes); ar['xy bottleneck'] = int(args.xy_bottleneck)
+    if args.polar_feats:
+        ar['polar feats'] = True
     A2 = dict(A, architecture=ar)
     path = os.path.join(args.out_dir, f'architecture-mlmc-{args.tag}.json')
     if rank == 0:
@@ -141,13 +149,14 @@ def build(arch, init, geo_modes):
                     pad = torch.zeros_like(own[k]); pad[:, :, :v.shape[2]] = v; st[k] = pad
                 else:
                     st[k] = v[:, :, :own[k].shape[2]]
-        has_new = args.time_film or args.latent_pst
+        has_new = args.time_film or args.latent_pst or args.xy_coupled_2d or args.polar_feats
         res_load = model.load_state_dict(st, strict=not has_new)
         if has_new:
             assert not res_load.unexpected_keys, res_load.unexpected_keys
             for mk in res_load.missing_keys:
-                assert mk.startswith(('time_film_net.', 'pst.')), f'Unexpected missing key: {mk}'
-            log(f'Warm-started with {len(res_load.missing_keys)} zero-init new params ({args.time_film=}, {args.latent_pst=})')
+                assert mk.startswith(('time_film_net.', 'pst.', 'xy2d.', 'polar_trunk_proj.', 'polar_film_net.')), f'Unexpected missing key: {mk}'
+            log(f'Warm-started with {len(res_load.missing_keys)} zero-init new params '
+                f'({args.time_film=}, {args.latent_pst=}, {args.xy_coupled_2d=}, {args.polar_feats=})')
     return model, c_ref, A2, path
 
 
@@ -177,7 +186,11 @@ def load_nd_random(arch_path):
                     geo_alias_grid=int(ar.get('geo alias grid') or 64),
                     geo_strict_g1=bool(ar.get('geo strict g1') or False),
                     time_film=bool(ar.get('time film') or False),
-                    latent_pst=bool(ar.get('latent pst') or False))
+                    latent_pst=bool(ar.get('latent pst') or False),
+                    xy_coupled_2d=bool(ar.get('xy coupled 2d') or False),
+                    xy_modes=int(ar.get('xy modes') or 12),
+                    xy_bottleneck=int(ar.get('xy bottleneck') or 16),
+                    polar_feats=bool(ar.get('polar feats') or False))
     m.stf_layer = ar.get('stf layer') or ''
     m.fmax_hz = float(ar.get('fmax') or 5.0)
     m.fixed_scales = bool(ar.get('fixed scales') or False)
