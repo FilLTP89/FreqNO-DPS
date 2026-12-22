@@ -1,0 +1,2207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top-5 MIFNO Models — CMAME / JCP Interactive Mathematical &amp; Benchmark Monograph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous" onload="if(window.renderMathInElement){renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false});}"></script>
+<style>
+:root {
+  --bg: #f6f8fb;
+  --fg: #141c26;
+  --muted: #526071;
+  --panel: #ffffff;
+  --panel-alt: #f0f4f8;
+  --rule: #d5dde7;
+  --rule-strong: #9fb0c4;
+  --accent: #0b6e8f;
+  --accent-soft: #e4f2f7;
+  --fam-a: #2b8cbe;
+  --fam-a-soft: #e7f3fa;
+  --fam-b: #0b6e8f;
+  --fam-b-soft: #e0f3f7;
+  --fam-c: #c85200;
+  --fam-c-soft: #fff1e6;
+  --v4: #6d28d9;
+  --v4-soft: #f3ecff;
+  --ens: #147a5b;
+  --ens-soft: #e3f5ee;
+  --best-bg: #e1f3ea;
+  --best-fg: #0e6038;
+  --warn-bg: #fff5e6;
+  --warn-fg: #92400e;
+  --bad-bg: #fdebe8;
+  --bad-fg: #9f261b;
+  --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --f-serif: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --f-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #0f141b;
+  --fg: #e5ecf4;
+  --muted: #93a3b8;
+  --panel: #161d26;
+  --panel-alt: #1d2633;
+  --rule: #2a3646;
+  --rule-strong: #465870;
+  --accent: #56c4e8;
+  --accent-soft: #122d3a;
+  --fam-a: #60b8e5;
+  --fam-a-soft: #132c3b;
+  --fam-b: #44c2d8;
+  --fam-b-soft: #102e36;
+  --fam-c: #f58d42;
+  --fam-c-soft: #362011;
+  --v4: #b28dff;
+  --v4-soft: #261b3e;
+  --ens: #4ad0a3;
+  --ens-soft: #123227;
+  --best-bg: #133626;
+  --best-fg: #7de2ad;
+  --warn-bg: #362712;
+  --warn-fg: #f8c46c;
+  --bad-bg: #3b1916;
+  --bad-fg: #f59c93;
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--f-sans);
+  font-size: 15.2px;
+  line-height: 1.6;
+}
+/* Sticky top bar */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--rule);
+  padding: 0.55rem 1.2rem;
+}
+.topbar-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.brand {
+  font-family: var(--f-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.topnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.85rem;
+  font-size: 0.84rem;
+}
+.topnav a {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 500;
+  padding: 0.15rem 0.25rem;
+  border-radius: 4px;
+}
+.topnav a:hover { color: var(--accent); background: var(--accent-soft); }
+.theme-btn {
+  font-family: var(--f-mono);
+  font-size: 0.76rem;
+  padding: 0.32rem 0.7rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--panel-alt);
+  color: var(--fg);
+  cursor: pointer;
+}
+.theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Main container */
+main {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+}
+
+/* Header */
+header.masthead {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 2rem 2.2rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+.journal-tag {
+  font-family: var(--f-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 600;
+}
+h1 {
+  font-family: var(--f-serif);
+  font-size: clamp(1.65rem, 3.2vw, 2.35rem);
+  font-weight: 600;
+  line-height: 1.2;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.authors {
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.abstract-box {
+  background: var(--panel-alt);
+  border-left: 3px solid var(--accent);
+  padding: 0.95rem 1.2rem;
+  border-radius: 0 6px 6px 0;
+  font-family: var(--f-serif);
+  font-size: 0.96rem;
+  line-height: 1.62;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.3rem;
+}
+.kpi {
+  background: var(--panel-alt);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.8rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.kpi .val {
+  font-family: var(--f-mono);
+  font-size: 1.28rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+.kpi .lbl {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.38;
+}
+.kpi.c-b { border-top: 3px solid var(--fam-b); }
+.kpi.c-c { border-top: 3px solid var(--fam-c); }
+.kpi.c-e { border-top: 3px solid var(--ens); }
+.kpi.c-v { border-top: 3px solid var(--v4); }
+
+/* Sections */
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  border-bottom: 2px solid var(--rule);
+  padding-bottom: 0.45rem;
+}
+h2 {
+  font-family: var(--f-serif);
+  font-size: 1.48rem;
+  font-weight: 600;
+  margin: 0;
+}
+.sec-num {
+  font-family: var(--f-mono);
+  color: var(--accent);
+  font-size: 1.12rem;
+  margin-right: 0.45rem;
+}
+h3 {
+  font-family: var(--f-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0.25rem 0 0;
+}
+p.prose {
+  max-width: 92ch;
+  margin: 0;
+  color: var(--fg);
+}
+p.muted, .note { color: var(--muted); font-size: 0.88rem; margin: 0; }
+code {
+  font-family: var(--f-mono);
+  font-size: 0.85em;
+  background: var(--panel-alt);
+  padding: 0.08rem 0.3rem;
+  border-radius: 3px;
+}
+
+/* Badges & Pills */
+.pill-row { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+.pill {
+  font-family: var(--f-mono);
+  font-size: 0.77rem;
+  font-weight: 500;
+  padding: 0.34rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.pill:hover { border-color: var(--accent); color: var(--accent); }
+.pill.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.badge {
+  display: inline-block;
+  font-family: var(--f-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 0.14rem 0.48rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+}
+.badge.yes { background: var(--best-bg); color: var(--best-fg); border-color: color-mix(in srgb, var(--best-fg) 30%, transparent); }
+.badge.no  { background: var(--panel-alt); color: var(--muted); border-color: var(--rule); opacity: 0.72; }
+.badge.fam-a { background: var(--fam-a-soft); color: var(--fam-a); border-color: color-mix(in srgb, var(--fam-a) 35%, transparent); }
+.badge.fam-b { background: var(--fam-b-soft); color: var(--fam-b); border-color: color-mix(in srgb, var(--fam-b) 35%, transparent); }
+.badge.fam-c { background: var(--fam-c-soft); color: var(--fam-c); border-color: color-mix(in srgb, var(--fam-c) 35%, transparent); }
+.badge.v4    { background: var(--v4-soft); color: var(--v4); border-color: color-mix(in srgb, var(--v4) 35%, transparent); }
+
+/* Model cards */
+.model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(242px, 1fr));
+  gap: 0.9rem;
+}
+.mcard {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 1rem 1.05rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.mcard:hover { transform: translateY(-2px); border-color: var(--accent); }
+.mcard.hidden { display: none; }
+.mcard.fam-a { border-top: 3.5px solid var(--fam-a); }
+.mcard.fam-b { border-top: 3.5px solid var(--fam-b); }
+.mcard.fam-c { border-top: 3.5px solid var(--fam-c); }
+.mcard .mtitle { font-family: var(--f-mono); font-size: 0.85rem; font-weight: 600; word-break: break-word; }
+.mcard .mmeta { font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); }
+.mcard .mrole { font-size: 0.84rem; color: var(--fg); line-height: 1.45; }
+.mcard .mstats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  background: var(--panel-alt);
+  padding: 0.5rem 0.6rem;
+  border-radius: 5px;
+  font-family: var(--f-mono);
+  font-size: 0.75rem;
+}
+.mcard .mstats span { color: var(--muted); display: block; font-size: 0.68rem; }
+
+/* Theorem / Proposition Proof Cards */
+.thm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+  gap: 1.05rem;
+}
+@media (max-width: 640px) { .thm-grid { grid-template-columns: 1fr; } }
+.thm-card {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent);
+  border-radius: 7px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.thm-card.highlight-pulse { animation: pulse 1.3s ease; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(11,110,143,0.45); }
+  50% { box-shadow: 0 0 0 8px rgba(11,110,143,0.12); }
+  100% { box-shadow: var(--shadow); }
+}
+.thm-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.thm-title {
+  font-family: var(--f-serif);
+  font-size: 1.04rem;
+  font-weight: 600;
+}
+.thm-body {
+  font-family: var(--f-serif);
+  font-size: 0.93rem;
+  line-height: 1.58;
+}
+.eq-box {
+  background: var(--panel-alt);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 0.6rem 0.85rem;
+  overflow-x: auto;
+  font-size: 0.92rem;
+}
+details.proof-det {
+  border-top: 1px dashed var(--rule-strong);
+  padding-top: 0.5rem;
+}
+details.proof-det summary {
+  font-family: var(--f-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+details.proof-det summary::before { content: "▸ "; }
+details.proof-det[open] summary::before { content: "▾ "; }
+.proof-inner {
+  margin-top: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.caveat-box {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-left: 3px solid var(--warn-fg);
+  padding: 0.55rem 0.75rem;
+  border-radius: 0 4px 4px 0;
+  font-size: 0.83rem;
+  line-height: 1.48;
+}
+
+/* Interactive Architecture SVG Panel */
+.arch-shell {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 1.1rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.svg-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel-alt);
+  padding: 0.65rem;
+}
+.svg-scroll svg { display: block; width: 100%; min-width: 1040px; height: auto; }
+.arch-node { cursor: pointer; transition: filter 0.12s ease; }
+.arch-node:hover rect { stroke-width: 2.5; filter: brightness(0.97); }
+.arch-node.selected rect { stroke-width: 3; stroke: var(--accent); }
+.inspector-box {
+  background: var(--panel-alt);
+  border: 1px solid var(--rule-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.95rem 1.15rem;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 1rem;
+}
+@media (max-width: 820px) { .inspector-box { grid-template-columns: 1fr; } }
+.inspector-box h4 { margin: 0 0 0.35rem; font-size: 0.98rem; color: var(--accent); }
+.spec-kv {
+  font-family: var(--f-mono);
+  font-size: 0.79rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.28rem 0.75rem;
+}
+.spec-kv dt { color: var(--muted); font-weight: 600; }
+.spec-kv dd { margin: 0; }
+
+/* Interactive Physics Lab */
+.lab-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.1rem;
+}
+@media (max-width: 980px) { .lab-grid { grid-template-columns: 1fr; } }
+.lab-card {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 1.1rem 1.2rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.lab-card.wide { grid-column: 1 / -1; }
+.ctrl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1.3rem;
+  align-items: center;
+  background: var(--panel-alt);
+  padding: 0.6rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.83rem;
+}
+.ctrl-row label { display: flex; align-items: center; gap: 0.45rem; font-weight: 500; }
+.ctrl-row input[type="range"] { width: 120px; accent-color: var(--accent); }
+.ctrl-val { font-family: var(--f-mono); font-weight: 600; color: var(--accent); min-width: 3.2em; display: inline-block; }
+.lab-svg { width: 100%; height: auto; display: block; background: var(--panel-alt); border: 1px solid var(--rule); border-radius: 6px; }
+.lab-readout {
+  font-family: var(--f-mono);
+  font-size: 0.79rem;
+  background: var(--panel-alt);
+  padding: 0.5rem 0.75rem;
+  border-radius: 5px;
+  border-left: 3px solid var(--accent);
+  line-height: 1.5;
+}
+
+/* Tables & Charts */
+.bench-shell {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 1.15rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+.tw { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.83rem; }
+thead th {
+  background: var(--panel-alt);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  padding: 0.52rem 0.62rem;
+  border-bottom: 1px solid var(--rule-strong);
+  text-align: right;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+thead th:first-child { text-align: left; }
+thead th:hover { color: var(--accent); }
+tbody td {
+  padding: 0.44rem 0.62rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+  font-family: var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+tbody td:first-child { text-align: left; font-family: var(--f-sans); font-weight: 500; }
+tbody td.txt { text-align: left; font-family: var(--f-sans); white-space: normal; min-width: 14rem; }
+tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+tbody tr.sep td { border-top: 2px solid var(--rule-strong); }
+td.best { background: var(--best-bg); color: var(--best-fg); font-weight: 600; }
+td.warn { background: var(--warn-bg); color: var(--warn-fg); }
+td.bad  { background: var(--bad-bg); color: var(--bad-fg); }
+
+/* Callouts */
+.callout {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.95rem 1.15rem;
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.callout.warn { border-left-color: var(--warn-fg); background: var(--warn-bg); color: var(--fg); }
+.callout.v4   { border-left-color: var(--v4); background: var(--v4-soft); }
+.callout.ens  { border-left-color: var(--ens); background: var(--ens-soft); }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+
+/* Print friendliness */
+@media print {
+  .topbar, .pill-row, .ctrl-row { display: none !important; }
+  body { background: #fff; color: #000; font-size: 11pt; }
+  .mcard, .thm-card, .arch-shell, .bench-shell, .lab-card { box-shadow: none; break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Primary navigation">
+  <div class="topbar-inner">
+    <span class="brand">MIFNO TOP-5 · CMAME / JCP MONOGRAPH</span>
+    <div class="topnav">
+      <a href="#sec-top5">§1 Top-5 Taxonomy</a>
+      <a href="#sec-math">§2 Theorems &amp; Proofs</a>
+      <a href="#sec-arch">§3 Architecture SVG</a>
+      <a href="#sec-lab">§4 Interactive Physics Lab</a>
+      <a href="#sec-bench">§5 Full Benchmarks</a>
+      <a href="#sec-crossover">§6 Crossover &amp; V4</a>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button">Dark / Light</button>
+  </div>
+</nav>
+
+<main>
+
+<!-- ===================== MASTHEAD ===================== -->
+<header class="masthead">
+  <div class="journal-tag">Computational Methods in Applied Mechanics and Engineering (CMAME) / Journal of Computational Physics (JCP) · Technical Interactive Artifact</div>
+  <h1>Symmetry-Exact Neural Elastodynamic Operators: Mathematical Properties, Architectural Taxonomy, and Cross-Cluster Evaluation of the Top-5 Jean-Zay MIFNO Models</h1>
+  <div class="authors">
+    <b>Filippo Gatti</b> (LMPS, CentraleSupélec) &middot; Co-authored with <b>Claude Opus 5.5 (xhigh)</b> &amp; Antigravity &middot; December 22, 2026 &middot;
+    Code: <code>FilLTP89/FreqNO-DPS @ eafc27c</code> &middot; Sync bundle: <code>jeanzay-sync-v1</code> (A100 &harr; MI250X parity &le; 3.6&times;10<sup>&minus;4</sup>)
+  </div>
+  <div class="abstract-box">
+    <b>Abstract.</b> We present a unified mathematical, architectural, and empirical synthesis of the five flagship pretrained Multiple-Input Fourier Neural Operator (MIFNO) checkpoints trained on Jean Zay (IDRIS, A100) and evaluated cross-cluster on Adastra (CINES, MI250X) across native <code>HEMEWS-3D</code>, an eight-benchmark broadband multi-physics SEM3D suite (moment tensors, free-surface forces, FWI acquisitions, zero-shot rise times, extended RIK finite faults, and nested 32&sup3;/64&sup3;/unseen-128&sup3; geologies), and five strictly zero-shot synthetic <code>LeTeil</code> SEM3D benchmarks (<code>0</code> LeTeil training samples). The five checkpoints span three architectural generations: drop-in dimensional <b>Family A</b> (<code>MIFNO_3D</code>), dimensionless Buckingham-&Pi; <b>Family B</b> (<code>MIFNO_ND</code>), and symmetry-exact broadband <b>Family C</b> (9-channel neural Green's basis, continuous-time trigonometric resampling, analytical STF convolution, arrival-relative timewise FiLM, and strict band-limited anti-aliased resolution invariance). We establish six formal mathematical propositions and theorems—covering exact source linearity (<code>R3</code>), the three-parameter similarity group, continuous time-step invariance, strict-<code>G1</code> alias-free discretization invariance with node-aligned <code>DCT-I</code> boundary reflection, Giles' variance-free multi-level speedup bound, and Bayes high-frequency shrinkage—and show how Bayes shrinkage quantitatively explains the cross-cluster crossover between Family B and Family C on synthetic LeTeil splits.
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi c-b">
+      <div class="val">0.8179 &plusmn; 0.0146</div>
+      <div class="lbl"><b>MIFNO_ND dv32 (13.5M, Fam B)</b> — numerically best single 0-shot model on synthetic <code>LeTeil_test</code> (<code>Erat=1.01</code>, <code>EG/PG=6.07/7.23</code>; &frac14; params of 52M <code>adastra_v1</code> 0.8261)</div>
+    </div>
+    <div class="kpi c-c">
+      <div class="val">2.400 / 2.396 / 2.418</div>
+      <div class="lbl"><b>nd48_arm12_unified_p2 (33.4M, Fam C)</b> — #1 across all 8 Jean-Zay broadband suites (<code>64&sup3;</code> beats <code>32&sup3;</code> at <em>P</em>=0.998; <code>Force=1.361</code>, <code>FWI=1.207</code>, <code>Mw5.2=1.541</code>) &amp; numerically best single 0-shot on <code>hard40</code> (0.9012)</div>
+    </div>
+    <div class="kpi c-e">
+      <div class="val">0.7822 / 0.8801</div>
+      <div class="lbl"><b>Hybrid 4m Zero-Shot Ensemble</b> — beats every single split (<code>LeTeil_test</code> beats 70-sim <code>v6 AL</code> 0.8276; <code>hard40</code> matches 1000-sim <code>ft1000</code> 0.8781 with <b>0 LeTeil runs</b>)</div>
+    </div>
+    <div class="kpi c-c">
+      <div class="val">2.0e-7 / 9.2e-5 / 1.8e-4</div>
+      <div class="lbl"><b>Exact Family C Physics Gates</b> — Betti–Green linearity <code>R3</code>, <code>100 vs 50 Hz</code> <code>dt</code> quadrature, and <code>Strict G1</code> (<code>32&sup3;&harr;128&sup3;</code>) verified to 3&ndash;6 orders below baselines</div>
+    </div>
+    <div class="kpi c-v">
+      <div class="val">18.54% &rarr; 4.33%</div>
+      <div class="lbl"><b>V4 Node-Aligned DCT-I (n=400)</b> — appending <code>z=0</code> cuts 1D-<em>z</em> <code>LP16</code> <code>128&sup3; vs 32&sup3;</code> boundary mismatch <b>4.3&times;</b> vs periodic FFT (and 3.1&times; vs cell <code>DCT-II</code> 13.61%)</div>
+    </div>
+  </div>
+</header>
+
+<!-- ===================== SECTION 1: TOP-5 TAXONOMY ===================== -->
+<section id="sec-top5">
+  <div class="sec-head">
+    <h2><span class="sec-num">§1</span>Taxonomy of the Top-5 Pretrained Jean-Zay MIFNO Models</h2>
+    <div class="pill-row" id="famFilters">
+      <button class="pill active" data-fam="all" type="button">All Top-5 (306 MiB)</button>
+      <button class="pill" data-fam="A" type="button">Family A &middot; MIFNO_3D</button>
+      <button class="pill" data-fam="B" type="button">Family B &middot; MIFNO_ND</button>
+      <button class="pill" data-fam="C" type="button">Family C &middot; v3 Broadband</button>
+    </div>
+  </div>
+  <p class="prose">
+    All five checkpoints packaged in <code>jeanzay_mifno_top5_v1.tar</code> (<code>320,972,800 B</code>, verified to <code>1e-5&ndash;3.6e-4</code> parity between Jean-Zay NVIDIA A100 and Adastra AMD MI250X) are permanently archived on Jean-Zay <code>$STORE</code> and published via private GitHub Release <code>jeanzay-sync-v1</code>. Click any symmetry badge on a card to jump directly to its mathematical theorem and proof in <b>§2</b>.
+  </p>
+
+  <div class="model-grid" id="modelCards">
+    <!-- Model 1 -->
+    <article class="mcard fam-a" data-fam="A">
+      <div class="pill-row"><span class="badge fam-a">Family A &middot; Drop-in dv16</span><span class="mmeta">3.40M &middot; 14 MiB</span></div>
+      <div class="mtitle">MIFNO3D_dv16_200ep_noclip</div>
+      <div class="mrole">Exact tensor-shape drop-in for <code>minerva_mifno</code> (16L, <code>M3</code> tail <code>[32,32,32]</code>, <code>distance_Vs</code>, 27k HEMEWS-3D, <code>losses_nd</code> + D<sub>4</sub>, 200 ep).</div>
+      <div class="mstats">
+        <div><span>HEMEWS n=200 rel L1</span><b>1.7920</b> (rRMSE 0.210)</div>
+        <div><span>HEMEWS_300 EG/PG</span><b>7.03 / 8.35</b></div>
+        <div><span>LeTeil_test (0-shot)</span><b>0.9202</b> &plusmn;0.048</div>
+        <div><span>hard40 (0-shot)</span><b>0.9806</b> &plusmn;0.057</div>
+      </div>
+      <div class="pill-row">
+        <a class="badge no" href="#thm-r3" data-jump="thm-r3">R3 &times;</a>
+        <a class="badge no" href="#thm-pi" data-jump="thm-pi">&Pi;-Scale &times;</a>
+        <a class="badge no" href="#thm-dt" data-jump="thm-dt">dt &times;</a>
+        <a class="badge no" href="#thm-g1" data-jump="thm-g1">G1 &times;</a>
+      </div>
+    </article>
+
+    <!-- Model 2 -->
+    <article class="mcard fam-a" data-fam="A">
+      <div class="pill-row"><span class="badge fam-a">Family A &middot; Drop-in dv32</span><span class="mmeta">13.43M &middot; 52 MiB</span></div>
+      <div class="mtitle">MIFNO3D_dv32_160ep_wiggles</div>
+      <div class="mrole">Wide drop-in <code>MIFNO_3D</code> (16L, <code>M3</code> tail <code>[32,40,40]</code>, 27k HEMEWS-3D, 160 ep). Best <code>1&ndash;5 Hz</code> <code>rFFT</code> (<code>&minus;0.098 / &minus;0.179</code>) &amp; <code>L2B</code> (<code>0.427</code>) on HEMEWS-3D.</div>
+      <div class="mstats">
+        <div><span>HEMEWS n=200 rel L1</span><b>1.5780</b> (rRMSE 0.192)</div>
+        <div><span>HEMEWS_300 EG/PG</span><b>7.40 / 8.58</b></div>
+        <div><span>LeTeil_test (0-shot)</span><b>0.8764</b> &plusmn;0.042</div>
+        <div><span>pool_rand50 (0-shot)</span><b>0.9037</b> &plusmn;0.020</div>
+      </div>
+      <div class="pill-row">
+        <a class="badge no" href="#thm-r3" data-jump="thm-r3">R3 &times;</a>
+        <a class="badge no" href="#thm-pi" data-jump="thm-pi">&Pi;-Scale &times;</a>
+        <a class="badge no" href="#thm-dt" data-jump="thm-dt">dt &times;</a>
+        <a class="badge no" href="#thm-g1" data-jump="thm-g1">G1 &times;</a>
+      </div>
+    </article>
+
+    <!-- Model 3 -->
+    <article class="mcard fam-b" data-fam="B">
+      <div class="pill-row"><span class="badge fam-b">Family B &middot; ND Champion</span><span class="mmeta">13.54M &middot; 52 MiB</span></div>
+      <div class="mtitle">MIFNO_ND_dv32_160ep_wiggles</div>
+      <div class="mrole">Dimensionless Buckingham-&Pi; <code>MIFNO_ND_3D</code> (16L, <code>film</code>, <code>tf=16</code>, 27k HEMEWS-3D, 160 ep). Best native HEMEWS-3D &amp; numerically best single 0-shot model on <code>LeTeil_test</code> (<code>Erat=1.01</code>).</div>
+      <div class="mstats">
+        <div><span>HEMEWS n=200 rel L1</span><b>1.5605</b> (rRMSE 0.192)</div>
+        <div><span>HEMEWS_300 EG/PG</span><b>7.47 / 8.58</b></div>
+        <div><span>LeTeil_test (0-shot)</span><b>0.8179</b> &plusmn;0.015</div>
+        <div><span>hard40 (0-shot)</span><b>0.9286</b> &plusmn;0.023</div>
+      </div>
+      <div class="pill-row">
+        <a class="badge no" href="#thm-r3" data-jump="thm-r3">R3 &times;</a>
+        <a class="badge yes" href="#thm-pi" data-jump="thm-pi">&Pi;-Scale &check;</a>
+        <a class="badge no" href="#thm-dt" data-jump="thm-dt">dt &times;</a>
+        <a class="badge no" href="#thm-g1" data-jump="thm-g1">G1 &times;</a>
+      </div>
+    </article>
+
+    <!-- Model 4 -->
+    <article class="mcard fam-c" data-fam="C">
+      <div class="pill-row"><span class="badge fam-c">Family C &middot; Compact Strict-G1</span><span class="mmeta">15.02M &middot; 58 MiB</span></div>
+      <div class="mtitle">arm12_resinv_ampfilm</div>
+      <div class="mrole">Broadband v3 <code>MIFNO_ND_3D</code> (<code>dv=32, 12L</code>, 9 Green ch, Spectral Head, analytical STF, <code>Strict G1</code>, Timewise FiLM, <code>E_prior</code>). Tightest <code>G1=8.9e-5</code> &amp; <code>&Delta;(128&minus;32)=+0.00085</code>.</div>
+      <div class="mstats">
+        <div><span>JZ RF 32 / 64 / 128&sup3;</span><b>2.454 / 2.448 / 2.455</b></div>
+        <div><span>Strict G1 (64 / 128)</span><b>8.9e-5 / 8.9e-5</b></div>
+        <div><span>R3 Superposition</span><b>5.07&times;10<sup>&minus;7</sup></b></div>
+        <div><span>hard40 (0-shot)</span><b>0.9554</b> &plusmn;0.015</div>
+      </div>
+      <div class="pill-row">
+        <a class="badge yes" href="#thm-r3" data-jump="thm-r3">R3 &check;</a>
+        <a class="badge yes" href="#thm-pi" data-jump="thm-pi">&Pi;-Scale &check;</a>
+        <a class="badge yes" href="#thm-dt" data-jump="thm-dt">dt &check;</a>
+        <a class="badge yes" href="#thm-g1" data-jump="thm-g1">G1 &check;</a>
+      </div>
+    </article>
+
+    <!-- Model 5 -->
+    <article class="mcard fam-c" data-fam="C">
+      <div class="pill-row"><span class="badge fam-c">Family C &middot; All-Suite Champion</span><span class="mmeta">33.39M &middot; 128 MiB</span></div>
+      <div class="mtitle">nd48_arm12_unified_p2</div>
+      <div class="mrole">Flagship <code>dv=48, 12L</code> broadband multi-physics champion (40k <code>sharp+force</code> + 16h 4-stream polish, <code>EMA=0.998</code>). #1 across all 8 JZ v3 suites &amp; numerically best single 0-shot on <code>hard40</code>.</div>
+      <div class="mstats">
+        <div><span>JZ RF 32 / 64 / 128&sup3;</span><b>2.400 / 2.396 / 2.418</b></div>
+        <div><span>Force / FWI / Mw 5.2</span><b>1.361 / 1.207 / 1.541</b></div>
+        <div><span>hard40 (0-shot)</span><b>0.9012</b> &plusmn;0.012</div>
+        <div><span>extreme_new40</span><b>0.9436</b> (EG 4.96)</div>
+      </div>
+      <div class="pill-row">
+        <a class="badge yes" href="#thm-r3" data-jump="thm-r3">R3 &check;</a>
+        <a class="badge yes" href="#thm-pi" data-jump="thm-pi">&Pi;-Scale &check;</a>
+        <a class="badge yes" href="#thm-dt" data-jump="thm-dt">dt &check;</a>
+        <a class="badge yes" href="#thm-g1" data-jump="thm-g1">G1 &check;</a>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ===================== SECTION 2: THEOREMS & PROOFS ===================== -->
+<section id="sec-math">
+  <div class="sec-head">
+    <h2><span class="sec-num">§2</span>Mathematical Foundations: Six Theorems, Propositions &amp; Referee Caveats</h2>
+    <div class="pill-row">
+      <button class="pill" id="toggleAllProofs" type="button">Expand / Collapse All Proofs</button>
+    </div>
+  </div>
+  <p class="prose">
+    Let \(a:\Omega\to\mathbb{R}_+\) denote the 3D shear-wave speed \(V_S(\mathbf{x})\) on \(\Omega = [0,L]^2\times[-L,0]\) (\(L=9.6\text{ km}\), \(V_P/V_S=1.7\), \(Q=1000\)), \(\mathbf{x}_s\in\Omega\) the source position, \(\mathbf{w}=(\mathbf{m},\mathbf{f})\in\mathbb{R}^9\) the combined symmetric moment-tensor (6 Voigt components) and point-force (3 components) vector, \(\mathbf{c}\in\mathbb{R}^5\) the dimensionless crust conditioning vector, and \(\hat{\mathbf{u}}(\mathbf{x}_r,t)\in\mathbb{R}^3\) the predicted free-surface velocity \((u_E,u_N,u_Z)\). Each statement below has been checked against exact code implementations and empirical error budgets.
+  </p>
+
+  <div class="thm-grid">
+
+    <!-- Proposition 1: R3 -->
+    <article class="thm-card" id="thm-r3">
+      <div class="thm-top">
+        <div class="thm-title">Proposition 1 &mdash; Exact Source Linearity (<code>R3</code>, Family C Only)</div>
+        <span class="badge fam-c">Family C &check;</span>
+      </div>
+      <div class="thm-body">
+        <b>Hypothesis.</b> The predicted wavefield is factored into a 9-channel basis contracted outside the neural network, with physical amplitude scale applied homogeneously as \(U(\|\mathbf{w}\|)\,\mathbf{w}/\|\mathbf{w}\|\) where \(U\propto \|\mathbf{w}\|\), and the trunk, FiLM layers, and Q-heads depend solely on \((a,\mathbf{x}_s,\mathbf{c})\)—never on \(\mathbf{m}\) or \(\mathbf{f}\):
+      </div>
+      <div class="eq-box">
+        $$\hat{u}_c(\mathbf{x}_r, t) = \sum_{k=1}^{6} G_{c,k}(\mathbf{x}_r,t;\,a,\mathbf{x}_s,\mathbf{c})\,m_k + \sum_{j=1}^{3} G_{c,6+j}(\mathbf{x}_r,t;\,a,\mathbf{x}_s,\mathbf{c})\,f_j.$$
+      </div>
+      <div class="thm-body">
+        <b>Conclusion.</b> For fixed \((a,\mathbf{x}_s)\), \(\hat{\mathbf{u}}(\alpha\mathbf{w}_1+\beta\mathbf{w}_2)=\alpha\hat{\mathbf{u}}(\mathbf{w}_1)+\beta\hat{\mathbf{u}}(\mathbf{w}_2)\) identically. Finite-fault kinematic superposition \(\hat{\mathbf{u}}(\mathbf{x}_r,f)=\sum_i \hat{\mathbf{G}}(\mathbf{x}_r,f;\boldsymbol{\xi}_i)\mathbf{m}_i\hat{\dot{s}}_i(f)e^{-2\pi i f t_i}\) is algebraically exact for the operator.
+      </div>
+      <details class="proof-det">
+        <summary>Proof &amp; Referee Caveats</summary>
+        <div class="proof-inner">
+          <div><b>Proof.</b> Writing \(U(\|\mathbf{m}\|)\,\mathbf{m}/\|\mathbf{m}\| = c'\,\mathbf{m}\) with \(c'\) independent of \(\mathbf{m}\), both scaling and the inner product \(\sum_k G_{c,k} m_k\) are linear maps in \(\mathbf{m}\) (and identically for \(\mathbf{f}\)). The residual observed on <code>nd48_arm12_unified_p2</code> (<code>2.02&times;10<sup>&minus;7</sup></code> moment, <code>1.62&times;10<sup>&minus;7</sup></code> force; vs. <code>24&ndash;39%</code> in nonlinear B0&ndash;B6 and <code>10.2%</code> in Lehmann 2024) is purely float32 round-off. \(\square\)</div>
+          <div class="caveat-box">
+            <b>Referee Caveats:</b> (1) <em>Betti reciprocity is not structurally enforced:</em> \(G_{ij}(\mathbf{x},\mathbf{y}) = G_{ji}(\mathbf{y},\mathbf{x})\) is measured at <code>6.6&ndash;8.5%</code> surface error. (2) <em>Algebraic exactness &ne; data coverage:</em> all training moments are double couples (\(\operatorname{tr}\mathbf{m}=0\)), leaving the isotropic channel \(\mathbf{E}_6=\mathbf{I}\) and buried forces unconstrained by training data. (3) Families A and B pass \(\mathbf{m}\) into a nonlinear source MLP and therefore do not satisfy <code>R3</code>.
+          </div>
+        </div>
+      </details>
+    </article>
+
+    <!-- Theorem 2: Buckingham-Pi -->
+    <article class="thm-card" id="thm-pi">
+      <div class="thm-top">
+        <div class="thm-title">Theorem 2 &mdash; Buckingham-&Pi; Similarity (3-Parameter Group)</div>
+        <span class="badge fam-b">Families B &amp; C &check;</span>
+      </div>
+      <div class="thm-body">
+        <b>Group Action.</b> Consider the three-parameter rescaling \((a, L, M_0, \rho) \mapsto (\kappa a, \kappa L, \kappa_M M_0, \kappa_\rho \rho)\) at fixed \(f_{\max}\) and \(\Delta t\). Define harmonic-mean speed \(V_0 = \langle a^{-1}\rangle^{-1}\) and dimensionless inputs \(a_{\mathrm{in}}=\log(a/V_0)\), \(L/\lambda_0 = L f_{\max}/V_0\), \(\hat{\mathbf{x}}_s=\mathbf{x}_s/L\), \(\widehat{\Delta t}=\Delta t f_{\max}\), and \(\mathbf{c}\in\mathbb{R}^5\):
+      </div>
+      <div class="eq-box">
+        $$U_M = \frac{c_{\mathrm{ref}}\,M_0\,f_{\max}}{\rho\,V_{\mathrm{src}}^{3/2}\,V_0^{3/2}\,R},\qquad U_F = \frac{c_{\mathrm{ref},F}\,F_0\,f_{\max}}{\rho\,V_{\mathrm{src}}^{1/2}\,V_0^{3/2}\,R},\qquad R=\sqrt{z_s^2+(L/4)^2}.$$
+      </div>
+      <div class="thm-body">
+        <b>Conclusion.</b> Every network input is strictly invariant under \((\kappa,\kappa_M,\kappa_\rho)\), and the predicted velocity scales as \(\hat{\mathbf{u}}\mapsto \kappa_M \kappa_\rho^{-1}\kappa^{-4}\hat{\mathbf{u}}\), matching the exact elastodynamic PDE symmetry. Moreover, \(\log(a/V_0)\) eliminates legacy per-voxel <code>a_std=0</code> basement blow-ups.
+      </div>
+      <details class="proof-det">
+        <summary>Proof &amp; Referee Caveats</summary>
+        <div class="proof-inner">
+          <div><b>Proof.</b> Setting \(\mathbf{x}'=\kappa\mathbf{x}\) and \(V'=\kappa V\) preserves travel time \(t'=t\). In \(\rho\ddot{\mathbf{u}}=\nabla\cdot(\mathbf{C}:\boldsymbol{\varepsilon})+\mathbf{f}_{\mathrm{src}}\) with \(\mathbf{C}\propto\rho V^2\): both inertia \(\rho\ddot{\mathbf{u}}\) and elastic divergence \(\nabla\cdot(\mathbf{C}:\nabla\mathbf{u})\propto (\kappa_\rho\kappa^2/\kappa^2)\mathbf{u}\) scale as \(\kappa_\rho A\) when \(\mathbf{u}'=A\mathbf{u}\). For a moment tensor, \(\mathbf{f}_{\mathrm{src}}=-\mathbf{M}\cdot\nabla\delta(\mathbf{x}-\mathbf{x}_s)\) scales as \(\kappa_M \kappa^{-4}\) because \(\nabla\delta\) in 3D has dimension \(L^{-4}\). Matching forces gives \(A = \kappa_M \kappa_\rho^{-1} \kappa^{-4} = U'_M / U_M\). \(\square\)</div>
+          <div class="caveat-box">
+            <b>Referee Caveats:</b> (1) <em>Three-parameter group, not four:</em> as implemented, \(U_M = c_{\mathrm{ref}}M_0 f_{\max}/(\rho V^3 R)\) has physical dimension \(\text{m}\cdot[c_{\mathrm{ref}}]\), meaning \(c_{\mathrm{ref}}\) carries \(\mathrm{s}^{-1}\) (a fully 4-parameter velocity prefactor would use \(f_{\max}^2\)). Independent time scaling (\(\kappa_L \neq \kappa_V\)) is thus not covered; this is inactive while \(f_{\max}=5\text{ Hz}\) across all datasets. (2) <em>Density \(\rho\) defaults to 1</em> in inference unless supplied; Molinari–Morelli \(\rho(V_P)\) contrasts are learned implicitly rather than rescaled.
+          </div>
+        </div>
+      </details>
+    </article>
+
+    <!-- Proposition 3: Continuous-Time dt -->
+    <article class="thm-card" id="thm-dt">
+      <div class="thm-top">
+        <div class="thm-title">Proposition 3 &mdash; Exact Time-Step Invariance (<code>dt</code>, Family C)</div>
+        <span class="badge fam-c">Family C &check;</span>
+      </div>
+      <div class="thm-body">
+        <b>Hypothesis.</b> The trunk outputs a native Green's sequence \(y\) over fixed duration \(W=10\text{ s}\) (\(T_{\mathrm{nat}}=500\)) independent of query step \(\Delta t\) (setting \(\log(\widehat{\Delta t}/0.1)\equiv 0\) in \(\mathbf{c}\)). Query resampling applies the band-limited trigonometric interpolant with cosine roll-off above \(0.85 f_c\) (\(f_c = 1.2 f_{\max} = 6\text{ Hz}\)):
+      </div>
+      <div class="eq-box">
+        $$\mathcal{B}[y](t)=\sum_{|k|\lt K} w(f_k)\,Y_k\,e^{2\pi i f_k t},\qquad \hat{\mathbf{u}}(\mathbf{x}_r,f)=\hat{\mathbf{G}}(\mathbf{x}_r,f)\,\hat{\dot{M}}(f)\,|H_B(f)|^2,$$
+      </div>
+      <div class="thm-body">
+        with \(K/W \le f_c \lt 1/(2\Delta t)\) and zero-phase Butterworth filter \(|H_B(f)|^2 = [1+(f/5\text{ Hz})^8]^{-1}\).
+        <b>Conclusion.</b> Any two query grids satisfying \(T\Delta t = T'\Delta t' = W\) agree identically at common timestamps \(t_k \in \Delta t\mathbb{Z}\cap \Delta t'\mathbb{Z}\), and arbitrary rise-time STFs transfer zero-shot.
+      </div>
+      <details class="proof-det">
+        <summary>Proof &amp; Referee Caveats</summary>
+        <div class="proof-inner">
+          <div><b>Proof.</b> Because \(y\) does not depend on \(\Delta t\), \(\mathcal{B}[y](t)\) defines a single continuous trigonometric polynomial of degree \(\lt K\). Point evaluation on any uniform grid above Nyquist commutes identically with decimation. Optional moveout restoration multiplies each Fourier mode by a scalar spreading factor and phase ramp \(e^{-2\pi i f_k t_{\mathrm{sh}}}\), leaving the band limit intact. \(\square\)</div>
+          <div class="caveat-box">
+            <b>Referee Caveats:</b> The measured <code>100 vs 50 Hz</code> L1 discrepancy of <code>0.0092%</code> on <code>nd48_arm12_unified_p2</code> (vs. <code>162&ndash;188%</code> L<sub>&infin;</sub> in B0/B1) arises strictly from <em>discrete quadrature error in the STF convolution layer</em> on the query grid, not from the spectral head. The window \(W\) must remain fixed and \(T_{\mathrm{out}}=W/\Delta t\) an integer; querying \(W=12.8\text{ s}\) without <code>cond_duration=True</code> stretches the 10 s signal by \(1.28\times\).
+          </div>
+        </div>
+      </details>
+    </article>
+
+    <!-- Theorem 4: Strict-G1 + Lemma 4a + Lemma 4b -->
+    <article class="thm-card" id="thm-g1">
+      <div class="thm-top">
+        <div class="thm-title">Theorem 4 &mdash; Strict-<code>G1</code> Invariance, ReLU Folding &amp; Node-Aligned <code>DCT-I</code></div>
+        <span class="badge fam-c">Family C &check;</span>
+      </div>
+      <div class="thm-body">
+        <b>Lemma 4a (ReLU Harmonic Folding).</b> Pointwise rectification of a cosine wave of wavenumber \(k_0\) generates infinite even harmonics:
+      </div>
+      <div class="eq-box">
+        $$\max(\cos\theta,0) = \frac{1}{\pi}+\frac{1}{2}\cos\theta+\frac{2}{\pi}\sum_{n\ge 1}\frac{(-1)^{n+1}}{4n^2-1}\cos(2n\theta).$$
+      </div>
+      <div class="thm-body">
+        On an \(N\)-grid, harmonic \(2nk_0\) aliases to \(|((2nk_0+N/2)\bmod N)-N/2|\). For \(k_0=10\), \(n=1\) (amplitude \(2/(3\pi)\approx 0.21\)) folds onto <b>\(k=12\) at \(N=32\)</b> but remains at <b>\(k=20\) for \(N\ge 64\)</b>.<br>
+        <b>Theorem 4.</b> If (i) inputs <em>and coordinates</em> are projected by \(\mathcal{P}_K\) (\(|k|\lt K\), Nyquist excluded), (ii) all linear spectral layers act as multipliers supported on \(|k|\lt K\) (including orthogonal axes of factorized F-FNO and skip paths), and (iii) every nonlinearity executes on a fixed quadrature grid \(M\ge 2K\) independent of \(N\), \(\mathrm{FF}_{\mathrm{aa}}(v)=\mathcal{S}_{M\to N}\mathcal{P}_K\sigma(W\mathcal{S}_{N\to M}v)\), then \(\mathrm{G1}(N,N')=0\) in exact arithmetic for all \(f\in\mathcal{B}_K\) and \(N,N'\ge 2K\).<br>
+        <b>Lemma 4b (Node-Aligned <code>DCT-I</code>).</b> Appending a \(z=0\) plane (top-node copy) aligns endpoint reflection centers across every nested grid \(N\in\{32,64,128\}\), improving spectral decay across the surface–basement jump from \(O(k^{-1})\) to \(O(k^{-2})\) and cutting 1D-\(z\) <code>LP16</code> mismatch from <code>18.54%</code> (FFT) and <code>13.61%</code> (cell-centered <code>DCT-II</code>) to <b><code>4.33%</code></b>.
+      </div>
+      <details class="proof-det">
+        <summary>Proof &amp; Filippo's Zero-Shot Resolution-Invariance Clarification</summary>
+        <div class="proof-inner">
+          <div><b>Proof (Theorem 4).</b> By induction across geology layers \(0..3\): a trigonometric polynomial of degree \(\lt K\) is uniquely determined by its samples on any grid \(N\ge 2K\). Linear multipliers supported on \(|k|\lt K\) preserve degree \(\lt K\) identically across \(N\). Spectral resampling \(\mathcal{S}_{N\to M}\) maps those samples to identical \(M\)-grid values, so \(\sigma\) and \(\mathcal{P}_K\) produce the exact same polynomial regardless of \(N\). Measured <code>G1 = 8.9&times;10<sup>&minus;5</sup></code> (<code>arm12</code>) and <code>1.79&ndash;1.87&times;10<sup>&minus;4</sup></code> (<code>nd48_p2</code>; down <code>1,610&ndash;7,750&times;</code> from uncapped <code>28.8&ndash;69.0%</code>) is float32 FFT round-off across transform lengths. \(\square\)</div>
+          <div class="caveat-box">
+            <b>Clarification on Fine-Grid Training:</b> (1) <code>Strict G1</code> certifies <em>grid consistency</em> at fixed cutoff \(K=16\) (\(\lambda_{\min}=600\text{ m}\)), not convergence to an unbandlimited continuum operator. (2) <b>Training exclusively at \(32^3\) suffices to prove pure zero-shot invariance at \(K=16\)</b> across \(64^3/128^3\)! (3) The remaining real-geology unseen-<code>128&sup3;</code> shift (<code>+0.0172</code> on <code>p2</code>) is <em>aliasing sampling bias</em> (\(a_{32}\neq \mathcal{P}_{16}a_{128}\), 50% from the non-periodic \(z\)-jump); training on \(\mathcal{P}_{16}(a_{128})\) or adopting node-aligned <code>DCT-I</code> removes it with zero new SEM3D runs. Fine <code>64&sup3;</code> training is strictly needed only when raising \(K:16\to 32\) (\(\lambda_{\min}=300\text{ m}\)).
+          </div>
+        </div>
+      </details>
+    </article>
+
+    <!-- Theorem 5: Giles MLMC -->
+    <article class="thm-card" id="thm-mlmc">
+      <div class="thm-top">
+        <div class="thm-title">Theorem 5 &mdash; Giles (2008) Multi-Level Complexity &amp; Variance-Free Upper Bound</div>
+        <span class="badge v4">Training Complexity</span>
+      </div>
+      <div class="thm-body">
+        For a two-level estimator (\(\ell=0: 32^3\), \(\ell=1: 64^3\)) with per-sample step costs \(C_0, C_1\), level variances \(V_0, V_1\), and coupled correction variance \(V_\Delta = \mathrm{Var}(Y_1 - Y_0)\) (cost \(C_0+C_1\)), Lagrange optimization yields the speedup over pure fine Monte Carlo:
+      </div>
+      <div class="eq-box">
+        $$S = \frac{\mathrm{Cost}_{\mathrm{MC}}}{\mathrm{Cost}_{\mathrm{MLMC}}} = \frac{V_1 C_1}{\left(\sqrt{V_0 C_0} + \sqrt{V_\Delta (C_0 + C_1)}\right)^2} \;\le\; \frac{V_1}{V_0}\frac{C_1}{C_0}.$$
+      </div>
+      <div class="thm-body">
+        <b>Variance-Free Corollary.</b> Dropping the nonnegative coupling term gives \(S \le (V_1/V_0)(C_1/C_0)\). Because only 4 of 12 FNO layers depend on input grid size while the fixed \(32\times 32\times 500\) trunk dominates wall-clock time (\(C_0=0.442\text{ s}, C_1=0.501\text{ s}\implies C_1/C_0=1.13\)), we obtain \(S \le (1.113/1.360)\times 1.13 = \mathbf{0.93 < 1}\): <b>input-only MLMC cannot beat fine MC, regardless of coupling quality</b>.
+      </div>
+      <details class="proof-det">
+        <summary>Proof &amp; Empirical Verification</summary>
+        <div class="proof-inner">
+          <div><b>Proof.</b> Minimizing \(\sum_\ell N_\ell \tilde{C}_\ell\) subject to \(\sum_\ell V_\ell / N_\ell = \varepsilon^2\) yields \(N_\ell^\star \propto \sqrt{V_\ell/\tilde{C}_\ell}\) and \(\mathrm{Cost}_{\mathrm{MLMC}}=\varepsilon^{-2}(\sum_\ell\sqrt{V_\ell\tilde{C}_\ell})^2\). Since \(\sqrt{V_\Delta(C_0+C_1)}\ge 0\), the denominator is bounded below by \(V_0 C_0\), proving \(S \le (V_1/V_0)(C_1/C_0)\). Plugging measured \(V_\Delta=0.0266\) gives \(S = 0.64\times\). In our 24 GPU-h pilot (n=400), pure <code>p64</code> (<code>2.447</code> at 64&sup3;) indeed beat <code>mlmc_m3264</code> (<code>2.466</code>). \(\square\)</div>
+          <div class="caveat-box">
+            <b>Referee Caveat:</b> For stochastic gradient descent the exact variance is \(\mathrm{tr}\,\mathrm{Cov}(\nabla\mathcal{L})\) rather than scalar loss variance (which was estimated on 4 samples at initialization). That is why the variance-free upper bound \(S \le 0.93\) (driven directly by \(C_1/C_0=1.13\)) is the robust theoretical statement. Achieving genuine MLMC speedups (\(2\text{--}3\times\)) requires coarsening the output/time trunk too (\(C_1/C_0 \ge 4\text{--}6\times\)).
+          </div>
+        </div>
+      </details>
+    </article>
+
+    <!-- Theorem 6: Bayes Shrinkage -->
+    <article class="thm-card" id="thm-bayes">
+      <div class="thm-top">
+        <div class="thm-title">Theorem 6 &mdash; Bayes High-Frequency Shrinkage &amp; Optimal Energy Law</div>
+        <span class="badge v4">Error Theory</span>
+      </div>
+      <div class="thm-body">
+        Under squared error, the Bayes-optimal deterministic predictor \(f^*(x) = \mathbb{E}[\mathbf{u}\mid x]\) satisfies the Pythagorean identity:
+      </div>
+      <div class="eq-box">
+        $$\mathbb{E}\|\mathbf{u}\|^2 = \mathbb{E}\|f^*\|^2 + \mathbb{E}\|\mathbf{u}-f^*\|^2 \quad\Longrightarrow\quad \mathrm{L2B}^2 = 1 + E - 2\rho\sqrt{E},\quad E^* = \rho^2,\quad \mathrm{L2B}_{\min}^2 = 1-\rho^2.$$
+      </div>
+      <div class="thm-body">
+        <b>Corollary &amp; Timing-Jitter Special Case.</b> For any predictor with correlation \(\rho\) and energy ratio \(E = \|\hat{\mathbf{u}}\|^2/\|\mathbf{u}\|^2\), squared error is minimized at <b>\(E^* = \rho^2 \lt 1\)</b>. For a narrowband arrival \(A\cos\omega(t-\delta)\) with timing jitter \(\delta\sim\mathcal{N}(0,\sigma^2)\), \(f^*(t) = A\,e^{-\omega^2\sigma^2/2}\cos\omega t\).
+      </div>
+      <details class="proof-det">
+        <summary>Proof &amp; Sub-Sample Jitter Measurement Caveats</summary>
+        <div class="proof-inner">
+          <div><b>Proof.</b> Orthogonality of conditional expectation gives \(\mathbb{E}\langle f^*, \mathbf{u}-f^*\rangle = 0\), yielding \(\mathbb{E}\|\mathbf{u}\|^2=\mathbb{E}\|f^*\|^2+\mathbb{E}\|\mathbf{u}-f^*\|^2\). Scaling any unit-norm direction \(\tilde{\mathbf{u}}\) by \(\sqrt{E}\) gives relative squared error \(1 + E - 2\rho\sqrt{E}\), whose unique minimum over \(E\ge 0\) sits at \(\sqrt{E^*}=\rho\), i.e. \(E^*=\rho^2\) with value \(1-\rho^2\). For Gaussian jitter \(\delta\), \(\mathbb{E}[\cos\omega(t-\delta)] = \operatorname{Re}(e^{i\omega t}\mathbb{E}[e^{-i\omega\delta}]) = e^{-\omega^2\sigma^2/2}\cos\omega t\). \(\square\)</div>
+          <div class="caveat-box">
+            <b>Referee Caveats:</b> (1) Holds in expectation over the conditional law (L<sub>1</sub> medians exhibit analogous phase cancellation but differ in detail). (2) <em>Timing jitter must be measured to sub-sample precision:</em> integer-sample lags at 50 Hz (20 ms) produce an artificial <code>1.4826&times;20 ms = 29.65 ms</code> MAD floor. Sub-sample parabolic interpolation on <code>nd48_arm12_unified_p2</code> measures <b><code>9.17 ms</code></b> on <code>3&ndash;5 Hz</code> surface forces vs. <b><code>29.21 ms</code></b> on <code>sharp</code> moments—confirming that on deterministic <code>sharp</code> inputs, residual shrinkage is <em>epistemic</em> (reducible by stronger models), whereas on <code>r130</code> it combines epistemic error with an irreducible sub-300 m random-field floor (\(\le 0.89\) rel. L1).
+          </div>
+        </div>
+      </details>
+    </article>
+
+  </div>
+</section>
+
+<!-- ===================== SECTION 3: INTERACTIVE SVG ARCHITECTURE ===================== -->
+<section id="sec-arch">
+  <div class="sec-head">
+    <h2><span class="sec-num">§3</span>Interactive Architecture Explorer: Families A, B, C &amp; Proposed V4</h2>
+    <div class="pill-row" id="archTabs">
+      <button class="pill active" data-arch="all" type="button">All 3 Families + V4 (Side-by-Side)</button>
+      <button class="pill" data-arch="A" type="button">Focus: Family A</button>
+      <button class="pill" data-arch="B" type="button">Focus: Family B</button>
+      <button class="pill" data-arch="C" type="button">Focus: Family C (v3)</button>
+      <button class="pill" data-arch="diff" type="button">Highlight Key Structural Diffs</button>
+    </div>
+  </div>
+  <p class="prose">
+    All three families share the same macro-grammar (<code>Input &rarr; P-lift &rarr; 4 Geology FNO layers &rarr; Source Injection &rarr; Post-Source FNO layers &rarr; Q-Heads &rarr; Physical Output</code>) yet diverge sharply on normalization, mechanism injection, depth-to-time transition timing, and band-limited quadrature. <b>Click any block below</b> to inspect its exact mathematical operator, tensor shapes, and symmetry role.
+  </p>
+
+  <div class="arch-shell">
+    <div class="svg-scroll">
+      <svg id="archSvg" viewBox="0 0 1240 535" role="img" aria-label="Interactive multi-family MIFNO architecture comparison">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+          </marker>
+          <marker id="arr-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--fam-c)"/>
+          </marker>
+          <marker id="arr-v4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--v4)"/>
+          </marker>
+        </defs>
+
+        <!-- Column Stage Headers -->
+        <g font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--muted)" font-weight="600">
+          <text x="108" y="20" text-anchor="middle">1. INPUT &amp; NORM</text>
+          <text x="278" y="20" text-anchor="middle">2. GEOLOGY ENC (L0–3)</text>
+          <text x="458" y="20" text-anchor="middle">3. SOURCE BRANCH &oplus;</text>
+          <text x="665" y="20" text-anchor="middle">4. POST-SOURCE TRUNK</text>
+          <text x="890" y="20" text-anchor="middle">5. Q-HEADS</text>
+          <text x="1115" y="20" text-anchor="middle">6. PHYSICAL OUTPUT</text>
+        </g>
+
+        <!-- LANE A: Family A (MIFNO_3D) -->
+        <g class="lane" data-lane="A">
+          <rect x="8" y="32" width="1224" height="106" rx="7" fill="var(--fam-a-soft)" fill-opacity="0.38" stroke="var(--fam-a)" stroke-opacity="0.35" stroke-width="1"/>
+          <text x="18" y="48" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="var(--fam-a)">FAMILY A · MIFNO_3D (dv16: 3.4M, dv32: 13.4M · 16L · HEMEWS-3D 27k drop-in)</text>
+
+          <g class="arch-node" data-id="a_in" transform="translate(22,58)">
+            <rect width="172" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-a)" stroke-width="1.4"/>
+            <text x="86" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Per-Voxel Z-Score</text>
+            <text x="86" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">(a &minus; &mu;) / (4&sigma; + 1e-6)</text>
+            <text x="86" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">32&sup3; + linspace coords</text>
+          </g>
+          <line x1="194" y1="91" x2="210" y2="91" stroke="var(--fam-a)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="a_geo" transform="translate(212,58)">
+            <rect width="142" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-a)" stroke-width="1.4"/>
+            <text x="71" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">4&times; F-FNO (32&sup3;)</text>
+            <text x="71" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">M = (16, 16, 16)</text>
+            <text x="71" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">uncapped pointwise ReLU</text>
+          </g>
+          <line x1="354" y1="91" x2="372" y2="91" stroke="var(--fam-a)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="a_src" transform="translate(374,58)">
+            <rect width="168" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-a)" stroke-width="1.4"/>
+            <text x="84" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">[x_s, m] Nonlinear</text>
+            <text x="84" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">MLP &rarr; Conv2/3 &rarr; 3w</text>
+            <text x="84" y="56" text-anchor="middle" font-size="10" fill="var(--bad-fg)">breaks R3 (24&ndash;39%)</text>
+          </g>
+          <line x1="542" y1="91" x2="560" y2="91" stroke="var(--fam-a)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="a_post" transform="translate(562,58)">
+            <rect width="206" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-a)" stroke-width="1.4"/>
+            <text x="103" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">12&times; Late z&rarr;t Trunk</text>
+            <text x="103" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">D3: 32&times;8 &rarr; 64,128,256,320</text>
+            <text x="103" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">M3 tail [32,40,40] (dv32)</text>
+          </g>
+          <line x1="768" y1="91" x2="786" y2="91" stroke="var(--fam-a)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="a_head" transform="translate(788,58)">
+            <rect width="204" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-a)" stroke-width="1.4"/>
+            <text x="102" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Direct E, N, Z Heads</text>
+            <text x="102" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">32&times;32&times;320 (fixed 6.4s)</text>
+            <text x="102" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">tied to 0.56s ramp &amp; 50 Hz</text>
+          </g>
+          <line x1="992" y1="91" x2="1010" y2="91" stroke="var(--fam-a)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="a_out" transform="translate(1012,58)">
+            <rect width="206" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-a)" stroke-width="1.4"/>
+            <text x="103" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">distance_Vs Unscale</text>
+            <text x="103" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">&divide; (1e-8 &middot; Vs_src&sup2; &middot; R)</text>
+            <text x="103" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">dimensional output u(x_r,t)</text>
+          </g>
+        </g>
+
+        <!-- LANE B: Family B (MIFNO_ND) -->
+        <g class="lane" data-lane="B">
+          <rect x="8" y="148" width="1224" height="106" rx="7" fill="var(--fam-b-soft)" fill-opacity="0.45" stroke="var(--fam-b)" stroke-opacity="0.4" stroke-width="1"/>
+          <text x="18" y="164" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="var(--fam-b)">FAMILY B · MIFNO_ND_3D (dv32: 13.54M · 16L · HEMEWS-3D 27k · #1 native HEMEWS &amp; LeTeil_test single 0-shot)</text>
+
+          <g class="arch-node" data-id="b_in" transform="translate(22,174)">
+            <rect width="172" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-b)" stroke-width="1.8"/>
+            <text x="86" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Buckingham-&Pi; Norm</text>
+            <text x="86" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--fam-b)">log(a/V0) + c &isin; R^5</text>
+            <text x="86" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">coords in &lambda;0; no a_std=0!</text>
+          </g>
+          <line x1="194" y1="207" x2="210" y2="207" stroke="var(--fam-b)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="b_geo" transform="translate(212,174)">
+            <rect width="142" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-b)" stroke-width="1.4"/>
+            <text x="71" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">4&times; F-FNO + FiLM</text>
+            <text x="71" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">M = (16, 16, 16)</text>
+            <text x="71" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">conditioned on c &isin; R^5</text>
+          </g>
+          <line x1="354" y1="207" x2="372" y2="207" stroke="var(--fam-b)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="b_src" transform="translate(374,174)">
+            <rect width="168" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-b)" stroke-width="1.4"/>
+            <text x="84" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">[x_s/L, m/||m||, c]</text>
+            <text x="84" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">unit mechanism + FiLM</text>
+            <text x="84" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">exact M0; R3 err ~6.6%</text>
+          </g>
+          <line x1="542" y1="207" x2="560" y2="207" stroke="var(--fam-b)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="b_post" transform="translate(562,174)">
+            <rect width="206" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-b)" stroke-width="1.4"/>
+            <text x="103" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">12&times; Late z&rarr;t + FiLM</text>
+            <text x="103" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">D3: 32&times;8 &rarr; 64..320</text>
+            <text x="103" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">8 full-3D post-source layers</text>
+          </g>
+          <line x1="768" y1="207" x2="786" y2="207" stroke="var(--fam-b)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="b_head" transform="translate(788,174)">
+            <rect width="204" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-b)" stroke-width="1.8"/>
+            <text x="102" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">FiLM + 16 Time Feats</text>
+            <text x="102" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--fam-b)">E, N, Z @ 6.4s (T=320)</text>
+            <text x="102" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">preserves full energy (Erat=1.01)</text>
+          </g>
+          <line x1="992" y1="207" x2="1010" y2="207" stroke="var(--fam-b)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <g class="arch-node" data-id="b_out" transform="translate(1012,174)">
+            <rect width="206" height="66" rx="5" fill="var(--panel)" stroke="var(--fam-b)" stroke-width="1.8"/>
+            <text x="103" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Analytical Scale &times; U_M</text>
+            <text x="103" y="40" text-anchor="middle" font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--fam-b)">c_ref M0 fmax/(&rho;Vs^1.5 V0^1.5 R)</text>
+            <text x="103" y="56" text-anchor="middle" font-size="10" fill="var(--best-fg)">Thm 2: exact 3-param &Pi;-group</text>
+          </g>
+        </g>
+
+        <!-- LANE C: Family C (v3 Broadband Strict-G1) -->
+        <g class="lane" data-lane="C">
+          <rect x="8" y="264" width="1224" height="122" rx="7" fill="var(--fam-c-soft)" fill-opacity="0.58" stroke="var(--fam-c)" stroke-opacity="0.55" stroke-width="1.4"/>
+          <text x="18" y="280" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="var(--fam-c)">FAMILY C · v3 BROADBAND (arm12: 15.0M, nd48_p2: 33.4M · 12L · 40k sharp+force+r130 · Exact R3 + dt + Strict G1 + STF-Agnostic)</text>
+
+          <g class="arch-node selected" data-id="c_in" transform="translate(22,290)">
+            <rect width="172" height="84" rx="5" fill="var(--panel)" stroke="var(--fam-c)" stroke-width="2"/>
+            <text x="86" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">geo_yx + P_16(&Pi;)</text>
+            <text x="86" y="39" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fam-c)">P_16[log(a/V0)] &rarr; [y,x,z]</text>
+            <text x="86" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">grid_fix i/N; band-lim coords</text>
+            <text x="86" y="72" text-anchor="middle" font-size="9.8" fill="var(--best-fg)">accepts 32&sup3; / 64&sup3; / 128&sup3;</text>
+          </g>
+          <line x1="194" y1="332" x2="210" y2="332" stroke="var(--fam-c)" stroke-width="1.8" marker-end="url(#arr-c)"/>
+
+          <g class="arch-node" data-id="c_geo" transform="translate(212,290)">
+            <rect width="142" height="84" rx="5" fill="var(--panel)" stroke="var(--fam-c)" stroke-width="2"/>
+            <text x="71" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Strict-G1 Encoder</text>
+            <text x="71" y="39" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fam-c)">4&times; geo_caps (k&lt;16)</text>
+            <text x="71" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">FF_aa on fixed M=64</text>
+            <text x="71" y="72" text-anchor="middle" font-size="9.8" fill="var(--best-fg)">Thm 4: G1 = 8.9e-5</text>
+          </g>
+          <line x1="354" y1="332" x2="372" y2="332" stroke="var(--fam-c)" stroke-width="1.8" marker-end="url(#arr-c)"/>
+
+          <g class="arch-node" data-id="c_src" transform="translate(374,290)">
+            <rect width="168" height="84" rx="5" fill="var(--panel)" stroke="var(--fam-c)" stroke-width="2"/>
+            <text x="84" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Mechanism-Blind Src</text>
+            <text x="84" y="39" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fam-c)">[x_s/L, c] ONLY (no m,f)</text>
+            <text x="84" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">+ GPU Eikonal T_P, T_S</text>
+            <text x="84" y="72" text-anchor="middle" font-size="9.8" fill="var(--best-fg)">enables exact Prop. 1</text>
+          </g>
+          <line x1="542" y1="332" x2="560" y2="332" stroke="var(--fam-c)" stroke-width="1.8" marker-end="url(#arr-c)"/>
+
+          <g class="arch-node" data-id="c_post" transform="translate(562,290)">
+            <rect width="206" height="84" rx="5" fill="var(--panel)" stroke="var(--fam-c)" stroke-width="2"/>
+            <text x="103" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">8&times; Full-BW Time Trunk</text>
+            <text x="103" y="39" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fam-c)">D3: 128&times;5 &rarr; 256 &rarr; 500&times;2</text>
+            <text x="103" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">M3 = 60 modes (6 Hz &times; 10s)</text>
+            <text x="103" y="72" text-anchor="middle" font-size="9.8" fill="var(--warn-fg)">immediate z&rarr;t at L4</text>
+          </g>
+          <line x1="768" y1="332" x2="786" y2="332" stroke="var(--fam-c)" stroke-width="1.8" marker-end="url(#arr-c)"/>
+
+          <g class="arch-node" data-id="c_head" transform="translate(788,290)">
+            <rect width="204" height="84" rx="5" fill="var(--panel)" stroke="var(--fam-c)" stroke-width="2"/>
+            <text x="102" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">9-ch Green + Time FiLM</text>
+            <text x="102" y="39" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fam-c)">6 Moment + 3 Force basis</text>
+            <text x="102" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">&gamma;(&tau;), &beta;(&tau;) from T_P, T_S</text>
+            <text x="102" y="72" text-anchor="middle" font-size="9.8" fill="var(--best-fg)">+ E_prior loss (27&sigma; late)</text>
+          </g>
+          <line x1="992" y1="332" x2="1010" y2="332" stroke="var(--fam-c)" stroke-width="1.8" marker-end="url(#arr-c)"/>
+
+          <g class="arch-node" data-id="c_out" transform="translate(1012,290)">
+            <rect width="206" height="84" rx="5" fill="var(--panel)" stroke="var(--fam-c)" stroke-width="2"/>
+            <text x="103" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Contract &rarr; B &rarr; U &rarr; STF</text>
+            <text x="103" y="39" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fam-c)">&Sigma; G_k w_k &rarr; B[&middot;] &rarr; &circledast; Mdot</text>
+            <text x="103" y="56" text-anchor="middle" font-size="10" fill="var(--muted)">&circledast; |H_B(5Hz)|&sup2; (any dt, STF)</text>
+            <text x="103" y="72" text-anchor="middle" font-size="9.8" fill="var(--best-fg)">R3=2e-7 &middot; dt=0.009%</text>
+          </g>
+        </g>
+
+        <!-- LANE V4: Proposed V4 (Dashed) -->
+        <g class="lane" data-lane="V4">
+          <rect x="8" y="400" width="1224" height="118" rx="7" fill="var(--v4-soft)" fill-opacity="0.48" stroke="var(--v4)" stroke-dasharray="6 4" stroke-width="1.4"/>
+          <text x="18" y="416" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="var(--v4)">PROPOSED V4 ROADMAP (Dashed · Synthesizes Family A/B 3D Post-Source Depth + Family C Symmetries + Step-0 ROI Diagnostics)</text>
+
+          <g class="arch-node" data-id="v4_dct" transform="translate(22,428)">
+            <rect width="332" height="74" rx="5" fill="var(--panel)" stroke="var(--v4)" stroke-dasharray="5 3" stroke-width="1.6"/>
+            <text x="166" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--v4)">Node-Aligned DCT-I Along z (+ z=0 pad)</text>
+            <text x="166" y="41" text-anchor="middle" font-size="10.4" font-family="IBM Plex Mono, monospace" fill="var(--fg)">1D-z LP16 shift: 18.54% &rarr; 4.33% (4.3&times;)</text>
+            <text x="166" y="59" text-anchor="middle" font-size="10" fill="var(--muted)">O(k^-2) decay; zero Gibbs overshoot across basement</text>
+          </g>
+          <line x1="354" y1="465" x2="372" y2="465" stroke="var(--v4)" stroke-dasharray="4 3" stroke-width="1.5" marker-end="url(#arr-v4)"/>
+
+          <g class="arch-node" data-id="v4_phys" transform="translate(374,428)">
+            <rect width="168" height="74" rx="5" fill="var(--panel)" stroke="var(--v4)" stroke-dasharray="5 3" stroke-width="1.6"/>
+            <text x="84" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--v4)">+@source_phys</text>
+            <text x="84" y="41" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fg)">3D T_S eikonal cube</text>
+            <text x="84" y="59" text-anchor="middle" font-size="10" fill="var(--muted)">was OFF in unified p2!</text>
+          </g>
+          <line x1="542" y1="465" x2="560" y2="465" stroke="var(--v4)" stroke-dasharray="4 3" stroke-width="1.5" marker-end="url(#arr-v4)"/>
+
+          <g class="arch-node" data-id="v4_post3d" transform="translate(562,428)">
+            <rect width="300" height="74" rx="5" fill="var(--panel)" stroke="var(--v4)" stroke-dasharray="5 3" stroke-width="1.6"/>
+            <text x="150" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--v4)">4&times; Post-Src 3D (x,y,z) + 8&times; Time (16L, dv64)</text>
+            <text x="150" y="41" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fg)">D3: 32&times;4 (3D ray prop) &rarr; 128&times;5..500</text>
+            <text x="150" y="59" text-anchor="middle" font-size="10" fill="var(--muted)">recovers Fam A/B depth-prop + Fam C 60-mode BW</text>
+          </g>
+          <line x1="862" y1="465" x2="880" y2="465" stroke="var(--v4)" stroke-dasharray="4 3" stroke-width="1.5" marker-end="url(#arr-v4)"/>
+
+          <g class="arch-node" data-id="v4_move" transform="translate(882,428)">
+            <rect width="336" height="74" rx="5" fill="var(--panel)" stroke="var(--v4)" stroke-dasharray="5 3" stroke-width="1.6"/>
+            <text x="168" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="var(--v4)">+@moveout_spread + Strict G1 / R3 / dt</text>
+            <text x="168" y="41" text-anchor="middle" font-size="10.2" font-family="IBM Plex Mono, monospace" fill="var(--fg)">targets R_hyp (R&sup2;=0.388) &amp; T_S (R&sup2;=0.341)</text>
+            <text x="168" y="59" text-anchor="middle" font-size="10" fill="var(--muted)">doubles low-k lateral wavefield energy (0.256&rarr;0.535)</text>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Live Block Inspector Panel -->
+    <div class="inspector-box" id="archInspector">
+      <div>
+        <h4 id="inspTitle">Family C &middot; Input Alignment &amp; Band-Limited Buckingham-&Pi; Projection</h4>
+        <p id="inspDesc" style="margin:0; font-size:0.89rem; line-height:1.55;">
+          Transposes stored geology <code>a[ix,iy,iz] &rarr; [iy,ix,iz]</code> to match surface receiver indexing (<code>geo_yx=True</code>, verified by 77-event P-onset residuals <code>70&ndash;84 ms</code> vs <code>126&ndash;138 ms</code>), computes dimensionless \(\log(a/V_0)\) using harmonic mean \(V_0\), replaces <code>linspace</code> with exact resolution-consistent coordinates \(x_i = i/N\) (<code>grid_fix</code>), and projects both field and coordinates by \(\mathcal{P}_{16}\) (dropping Nyquist \(\pm 16\) identically for \(N\in\{32,64,128\}\)).
+        </p>
+      </div>
+      <dl class="spec-kv" id="inspKv">
+        <dt>Tensor In &rarr; Out</dt><dd>(B, N, N, N) &rarr; (B, 4, N, N, N), N &isin; {32, 64, 128}</dd>
+        <dt>Models</dt><dd>arm12_resinv_ampfilm, nd48_arm12_unified_p2</dd>
+        <dt>Symmetry Link</dt><dd>Theorem 2 (&Pi;-Scale) &amp; Theorem 4 (Strict G1)</dd>
+        <dt>Measured Impact</dt><dd>geo_yx: &minus;0.051 rel L1 (B0&rarr;B1); eliminates a_std=0 blow-up</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SECTION 4: INTERACTIVE PHYSICS LAB ===================== -->
+<section id="sec-lab">
+  <div class="sec-head">
+    <h2><span class="sec-num">§4</span>Interactive Physics &amp; Numerical Analysis Laboratory</h2>
+    <span class="note">Live client-side numerical evaluators &mdash; adjust sliders to verify Lemmas 4a, 4b &amp; Theorems 5, 6 directly.</span>
+  </div>
+
+  <div class="lab-grid">
+
+    <!-- LAB 4.1: ReLU Harmonic Folding Explorer -->
+    <div class="lab-card">
+      <h3>4.1 ReLU Harmonic Folding &amp; Strict-<code>G1</code> Alias-Free Quadrature (Lemma 4a)</h3>
+      <div class="ctrl-row">
+        <label>k<sub>0</sub> <input type="range" id="foldK0" min="1" max="15" value="10"> <span class="ctrl-val" id="foldK0Val">10</span></label>
+        <label>Grid N
+          <select id="foldN" style="font-family:var(--f-mono); padding:2px 6px; border-radius:4px; border:1px solid var(--rule-strong); background:var(--panel); color:var(--fg);">
+            <option value="32" selected>32 (Nyq=16)</option>
+            <option value="64">64 (Nyq=32)</option>
+            <option value="128">128 (Nyq=64)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="foldAA"> <b>Strict-G1 Fixed M=64 + P<sub>16</sub></b></label>
+      </div>
+      <svg id="foldSvg" class="lab-svg" viewBox="0 0 560 235"></svg>
+      <div class="lab-readout" id="foldReadout"></div>
+    </div>
+
+    <!-- LAB 4.2: Boundary Explorer (FFT vs DCT-II vs Node-Aligned DCT-I) -->
+    <div class="lab-card">
+      <h3>4.2 Depth Jump Boundary Explorer: Periodic FFT vs. <code>DCT-II</code> vs. <code>DCT-I</code> (Lemma 4b)</h3>
+      <div class="ctrl-row">
+        <label>Cutoff K <input type="range" id="dctK" min="4" max="16" value="16"> <span class="ctrl-val" id="dctKVal">16</span></label>
+        <label>Basis
+          <select id="dctMode" style="font-family:var(--f-mono); padding:2px 6px; border-radius:4px; border:1px solid var(--rule-strong); background:var(--panel); color:var(--fg);">
+            <option value="all" selected>Compare All 3</option>
+            <option value="fft">Periodic FFT (18.54%)</option>
+            <option value="dct2">Cell DCT-II (13.61%)</option>
+            <option value="dct1">Node DCT-I + z=0 (4.33%)</option>
+          </select>
+        </label>
+      </div>
+      <svg id="dctSvg" class="lab-svg" viewBox="0 0 560 235"></svg>
+      <div class="lab-readout" id="dctReadout"></div>
+    </div>
+
+    <!-- LAB 4.3: Shrinkage, (rho, E) Crossover Plane & Giles MLMC -->
+    <div class="lab-card wide">
+      <h3>4.3 Bayes High-Frequency Shrinkage, Adastra (\(\rho, E_{\mathrm{rat}}\)) Crossover Plane &amp; Giles MLMC Bound (Theorems 5 &amp; 6)</h3>
+      <div class="ctrl-row">
+        <label>Timing jitter &sigma;<sub>&tau;</sub> (ms) <input type="range" id="jitSig" min="0" max="50" step="0.5" value="29.2"> <span class="ctrl-val" id="jitSigVal">29.2 ms</span></label>
+        <button class="pill" id="presetForce" type="button" style="padding:0.2rem 0.6rem; font-size:0.74rem;">Preset: Force (9.17 ms)</button>
+        <button class="pill" id="presetMom" type="button" style="padding:0.2rem 0.6rem; font-size:0.74rem;">Preset: Sharp Moment (29.21 ms)</button>
+        <label>MLMC Cost Ratio C<sub>1</sub>/C<sub>0</sub> <input type="range" id="mlmcC" min="1.05" max="8.0" step="0.05" value="1.13"> <span class="ctrl-val" id="mlmcCVal">1.13&times;</span></label>
+        <label>V<sub>&Delta;</sub>/V<sub>1</sub> <input type="range" id="mlmcV" min="0.005" max="0.20" step="0.005" value="0.024"> <span class="ctrl-val" id="mlmcVVal">0.024</span></label>
+      </div>
+      <svg id="bayesMlmcSvg" class="lab-svg" viewBox="0 0 1180 295"></svg>
+      <div class="lab-readout" id="bayesMlmcReadout"></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ===================== SECTION 5: FULL BENCHMARK EXPLORER ===================== -->
+<section id="sec-bench">
+  <div class="sec-head">
+    <h2><span class="sec-num">§5</span>Full Cross-Cluster &amp; Multi-Physics Benchmark Explorer</h2>
+    <div class="pill-row" id="benchTabs">
+      <button class="pill active" data-bench="adastra" type="button">Adastra MI250X (LeTeil 5-Split + HEMEWS_300)</button>
+      <button class="pill" data-bench="jz_v3" type="button">Jean-Zay 8-Suite Broadband (v3)</button>
+      <button class="pill" data-bench="hemews" type="button">Jean-Zay 13-Model HEMEWS-3D Perrone</button>
+      <button class="pill" data-bench="gates" type="button">Exact Physics Symmetry Gates</button>
+      <button class="pill" data-bench="step0" type="button">V4 Step-0 ROI &amp; Negative Results</button>
+    </div>
+  </div>
+
+  <div class="bench-shell">
+    <div id="benchHeaderNote" class="note"></div>
+    <div class="pill-row" id="chartMetricPills"></div>
+    <svg id="benchChartSvg" class="lab-svg" viewBox="0 0 1180 285"></svg>
+    <div class="tw" id="benchTableWrap"></div>
+  </div>
+</section>
+
+<!-- ===================== SECTION 6: CROSSOVER SYNTHESIS & V4 ===================== -->
+<section id="sec-crossover">
+  <div class="sec-head">
+    <h2><span class="sec-num">§6</span>Scientific Synthesis: The Adastra Crossover, Zero-Shot Ensembles &amp; V4 Roadmap</h2>
+  </div>
+
+  <div class="two-col">
+    <div class="callout">
+      <h3 style="margin:0; color:var(--accent);">Why Family B Wins <code>LeTeil_test</code> While Family C Wins Extreme OOD <code>hard40</code></h3>
+      <p style="margin:0; font-size:0.89rem;">
+        Every LeTeil split in <code>ADASTRA_TO_JEANZAY_EVAL_V1.md</code> consists of <b>synthetic SEM3D simulations</b> (not field recordings) evaluated with <b>Adastra Perrone <code>rMSE</code> = <code>rel_L1 / 3</code></b> (where <code>1.0</code> equals predicting identically zero), alongside batchwise relative L<sub>2</sub> (<code>L2B</code>) and median energy ratio <code>Erat</code>. Using Theorem 6's identity \(\mathrm{L2B}^2 = 1 + E - 2\rho\sqrt{E}\) to extract the implied effective correlation \(\hat{\rho}_{\mathrm{eff}} = (1 + E_{\mathrm{rat}} - \mathrm{L2B}^2)/(2\sqrt{E_{\mathrm{rat}}})\) exposes the exact mechanism:
+      </p>
+      <ul style="margin:0.2rem 0 0; padding-left:1.2rem; font-size:0.87rem; display:flex; flex-direction:column; gap:0.35rem;">
+        <li><b><code>LeTeil_test</code> (n=99, moderate shift):</b> <code>MIFNO_ND_dv32</code> (13.5M) trained natively on the same <code>0.56 s</code> STF and HEMEWS random fields retains full signal energy (<code>Erat = 1.01</code>) with high correlation (<b>\(\hat{\rho}_{\mathrm{eff}} \approx 0.675\)</b>, <code>EG/PG = 6.07/7.23</code>), achieving the numerically best single-model score <code>0.8179 &plusmn; 0.0146</code> (vs. 52M <code>adastra_v1</code> <code>0.8261 &plusmn; 0.0292</code>, <code>Erat = 0.55</code>; marginal CIs overlap, so paired bootstrap is needed for formal significance).</li>
+        <li><b><code>hard40</code> (n=40) &amp; <code>extreme_new40</code> (CoV &approx; 0.35):</b> Here <em>both</em> families drop into a low-coherence regime (<code>0.90&ndash;0.94</code> is only <b>6&ndash;10% below the zero predictor</b>). Remarkably, on <code>hard40</code> <code>MIFNO_ND_dv32</code> still preserves slightly higher implied correlation (\(\hat{\rho}_{\mathrm{eff}} \approx 0.570\), <code>EG=5.59</code>) than <code>nd48_p2</code> (\(\hat{\rho}_{\mathrm{eff}} \approx 0.528\), <code>EG=5.44</code>), yet <code>nd48_p2</code> achieves numerically better <code>rMSE</code> (<code>0.9012 &plusmn; 0.0120</code>) and <code>L2B</code> (<code>0.8517</code> vs <code>0.8755</code>) because its conservative <code>Erat = 0.35</code> sits directly near the Bayes-optimal shrinkage target \(E^* = \rho^2 \approx 0.28\text{--}0.32\)! Three mechanisms produce that conservatism: broadband <code>0.13 s</code> multi-physics phase hedging, analytical <code>0.56 s</code> low-pass convolution, and <code>Strict G1</code> discarding sub-grid <code>CoV &approx; 0.35</code> spikes.</li>
+        <li><b>Why Zero-Shot Ensembles Crush Every Split:</b> Averaging uncorrelated families (<code>jz_ens_top3</code> = Fam A + B + C; <code>hybrid_adastra_jz_4m</code> + Adastra <code>v1_dv64</code>) cuts variance by \(\rho_e + (1-\rho_e)/K\) and applies an automatic implicit shrinkage \(\beta < 1\) on incoherent high-frequency coda (<code>LeTeil_test Erat: 0.70 / 0.64</code>), beating Adastra's historical 70-sim <code>v6 AL</code> (<code>0.8276</code>) and matching 1000-sim <code>ft1000_dv16</code> (<code>0.8781</code>) with <b>zero LeTeil simulations</b>.</li>
+      </ul>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:0.9rem;">
+      <div class="callout v4">
+        <h3 style="margin:0; color:var(--v4);">V4 Architecture Roadmap (Backed by Step-0 ROI Diagnostics)</h3>
+        <ul style="margin:0.2rem 0 0; padding-left:1.2rem; font-size:0.86rem; display:flex; flex-direction:column; gap:0.32rem;">
+          <li><b>Zero Overfitting Confirmed:</b> On <code>nd48_arm12_unified_p2</code> (n=200), <code>TRAIN &approx; TEST</code> across all 4 streams (<code>sharp</code>: 2.377 vs 2.372; <code>force</code>: 1.356 vs 1.372; <code>r130</code> train 2.461 vs test 2.392 reflects deeper mean source depth in train <code>4.98 km</code> vs test <code>4.58 km</code>, <code>r=+0.613</code>).</li>
+          <li><b>Node-Aligned <code>DCT-I</code> Along <em>z</em>:</b> Appending \(z=0\) cuts <code>128&sup3; vs 32&sup3;</code> 1D-\(z\) <code>LP16</code> mismatch <b>4.3&times;</b> (<code>18.54% &rarr; 4.33%</code>), closing the sampling-bias residual structurally.</li>
+          <li><b>Restore Missing <code>@moveout_spread</code> + <code>@source_phys</code> + 4 Post-Source 3D Layers:</b> Step-0 audit uncovered that both B14 features were still <code>False</code> in the unified lineage while collinear <code>R_hyp</code> (<code>R&sup2;=0.388</code>) and <code>T_S</code> (<code>R&sup2;=0.341</code>; partial \(\Delta R^2=0.0013\) incl., \(0.0059\) depth across \(N=204{,}800\) paths) govern error variance. Adding 4 post-source 3D `(x,y,z)` layers before `z&rarr;t` restores Family A/B's 3D wave-propagation depth while retaining Family C's 60-mode bandwidth.</li>
+          <li><b>Pure Zero-Shot Resolution-Invariance Protocol:</b> Train at <code>32&sup3;</code> only with <code>Strict G1</code> + <code>DCT-I</code> (or \(\mathcal{P}_{16}(a_{128})\) exports) to certify \(K=16\) zero-shot grid invariance; introduce <code>64&sup3;</code> training strictly when raising \(K:16\to 32\).</li>
+        </ul>
+      </div>
+
+      <div class="callout ens">
+        <h3 style="margin:0; color:var(--ens);">Boxed Remark &mdash; Future Generative Residual Stage (<code>FreqNO-DPS</code>)</h3>
+        <p style="margin:0; font-size:0.86rem;">
+          Per Theorem 6, no deterministic pointwise loss can restore unbiased <code>2&ndash;5 Hz</code> stochastic coda amplitude once phase predictability drops. In a separate future generative stage (deferred from the deterministic MIFNO focus of this monograph), coupling our Family C champion zero-shot into frequency-domain diffusion posterior sampling (<code>FreqNO-DPS</code>, 5% sensors, <code>HEMEWS3D_test</code> n=64) analytically divides out deterministic shrinkage \(H(\mathbf{k})\) and reaches <code>rel L1 = 1.4651</code> (<code>rMAE = 0.1046</code>), outperforming both <code>v3final-vanilla</code> (<code>1.4901</code>, <em>P</em>=0.981) and native 2024 <code>mifno_orig</code> (<code>1.5197</code>, <em>P</em>=0.994) via its <code>+33% / +56%</code> higher <code>1&ndash;5 Hz</code> calibrated spectral SNR.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Provenance Footer -->
+  <div class="callout" style="border-left-color:var(--muted);">
+    <div style="font-family:var(--f-mono); font-size:0.78rem; color:var(--muted); display:flex; flex-wrap:wrap; gap:0.5rem 1.8rem;">
+      <span><b>Code Repo:</b> FilLTP89/FreqNO-DPS (main &amp; mifno-nondim @ eafc27c)</span>
+      <span><b>Adastra Eval:</b> cboillot/minerva_mifno (sync/jeanzay-adastra @ dbbbc1f)</span>
+      <span><b>Jean-Zay $STORE:</b> /lustre/fsstor/projects/rech/yuw/upz57sx/mifno_v3_archive/ (1.1 TiB, 20 inodes, SHA256 verified)</span>
+      <span><b>Release Bundle:</b> jeanzay-sync-v1 / jeanzay_mifno_top5_v1.tar (sha256: 5b3f0e0b...)</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+(function() {
+  "use strict";
+
+  // ===================== THEME TOGGLE =====================
+  const root = document.documentElement;
+  const saved = localStorage.getItem("mifno-cmame-theme");
+  if (saved) root.setAttribute("data-theme", saved);
+  document.getElementById("themeToggle").addEventListener("click", () => {
+    const cur = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", cur);
+    localStorage.setItem("mifno-cmame-theme", cur);
+    renderAllLabs();
+    renderBenchChart();
+  });
+
+  // ===================== SECTION 1: FAMILY FILTER & PROOF JUMP =====================
+  document.querySelectorAll("#famFilters .pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#famFilters .pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const fam = btn.dataset.fam;
+      document.querySelectorAll("#modelCards .mcard").forEach(card => {
+        card.classList.toggle("hidden", fam !== "all" && card.dataset.fam !== fam);
+      });
+    });
+  });
+
+  document.querySelectorAll("a[data-jump]").forEach(link => {
+    link.addEventListener("click", () => {
+      const target = document.getElementById(link.dataset.jump);
+      if (!target) return;
+      const det = target.querySelector("details");
+      if (det) det.open = true;
+      target.classList.remove("highlight-pulse");
+      void target.offsetWidth;
+      target.classList.add("highlight-pulse");
+    });
+  });
+
+  let proofsOpen = false;
+  document.getElementById("toggleAllProofs").addEventListener("click", () => {
+    proofsOpen = !proofsOpen;
+    document.querySelectorAll("details.proof-det").forEach(d => { d.open = proofsOpen; });
+  });
+
+  // ===================== SECTION 3: INTERACTIVE ARCHITECTURE SVG =====================
+  const ARCH_SPECS = {
+    a_in: {
+      title: "Family A · Per-Voxel Z-Score Normalization (Legacy MIFNO_3D)",
+      desc: "Standardizes shear velocity voxel-by-voxel using dataset statistics a_norm = (a − a_mean)/(4·a_std + 1e-6) and appends linspace(0,1,32) coordinates. Vulnerable to catastrophic blow-up when shifting grids/interfaces into constant basement layers where a_std = 0.",
+      kv: [["Tensor In → Out", "(B,32,32,32) → (B,4,32,32,32)"], ["Models", "MIFNO3D_dv16_200ep_noclip, MIFNO3D_dv32_160ep_wiggles"], ["Symmetry Link", "None (dimensional; fixed 32³ grid)"], ["Caveat", "a_std=0 in bottom 1.8 km basement breaks cross-grid resampling"]]
+    },
+    a_geo: {
+      title: "Family A · 4× Factorized F-FNO Geology Layers (Uncapped)",
+      desc: "Four 3D factorized Fourier layers operating on 32³ with 16 Fourier modes per axis and standard pointwise ReLU FeedForward. No orthogonal-axis capping or anti-aliasing quadrature; grid-indexed skip cutoff d3 = S3//4 breaks cross-resolution consistency.",
+      kv: [["Tensor Shape", "(B, dv, 32, 32, 32), dv ∈ {16, 32}"], ["Spectral Modes", "M = (16, 16, 16)"], ["Symmetry Link", "Breaks Strict G1 (28–69% drift at 64³/128³)"], ["Training Cost", "Lightest per-step FLOPs; exact minerva_mifno drop-in"]]
+    },
+    a_src: {
+      title: "Family A · Nonlinear Moment + Position Source Branch",
+      desc: "Feeds the full 9D source vector [x_s, y_s, z_s, m_xx..m_yz] through an MLP → 2D map → Conv2d/Conv3d branch and fuses with the geology trunk via [x+s, x−s, x·s] → 3·dv channels. Because moment components enter nonlinearly, superposition R3 fails by 24–39%.",
+      kv: [["Input", "s ∈ R⁹ (position + 6 moment components)"], ["Fusion Shape", "(B, 3·dv, 32, 32, 32) at layer 4"], ["Symmetry Link", "Violates Proposition 1 (R3)"], ["Consequence", "Cannot superpose subfaults accurately without retraining"]]
+    },
+    a_post: {
+      title: "Family A · 12× Late Depth-to-Time Trunk (8 Full-3D Post-Source Layers)",
+      desc: "Crucial structural strength: keeps the third axis at D3 = 32 for 8 full layers AFTER source injection (layers 4..11), letting 3D (x,y,z) propagation from the source interact with depth structure before progressively expanding 32 → 64 → 128 → 256 → 320 in layers 12..15.",
+      kv: [["D3 Schedule", "[32×8, 64, 128, 256, 320] (12 post-source layers)"], ["M3 Modes", "[16×9, 32, 40, 40] (dv32) / [16×9, 32, 32, 32] (dv16)"], ["Insight", "Strong 3D spatial-depth mixing; limited time bandwidth (16–40 modes)"], ["HEMEWS Result", "dv32 hits 1.5780 rel L1 & best 1–5 Hz rFFT (−0.098/−0.179)"]]
+    },
+    a_head: {
+      title: "Family A · Direct Velocity Q-Heads (Fixed 6.4 s @ 50 Hz)",
+      desc: "Three component MLPs mapping latent features directly to normalized velocities (uE, uN, uZ) on a fixed 32×32×320 grid tied strictly to HEMEWS-3D's 0.56 s ramp source time function and 50 Hz sampling.",
+      kv: [["Output Tensor", "(B, 3, 32, 32, 320)"], ["STF Coupling", "Baked into network weights (0.56 s ramp only)"], ["Symmetry Link", "Violates Prop. 3 (dt drift 162–188% L∞)"], ["Compatibility", "100% shape drop-in for cboillot/minerva_mifno"]]
+    },
+    a_out: {
+      title: "Family A · distance_Vs Empirical Unscaling",
+      desc: "Divides predicted waveforms by the empirical dimensional scaling constant 10⁻⁸ · Vs_src² · R used in HEMEWS-3D preprocessing.",
+      kv: [["Formula", "u = u_norm / (1e-8 · Vs_src² · R)"], ["Physical Group", "None (fixed HEMEWS M0 = 2.47e16 N·m)"], ["Magnitude Extrap.", "Fails catastrophically at M0 × 0.01..100 without external scaling"], ["Metric Role", "Native space of Perrone rRMSE & minerva rRMSE"]]
+    },
+    b_in: {
+      title: "Family B · Dimensionless Buckingham-Π Input & Global Harmonic V0",
+      desc: "Replaces brittle per-voxel z-scores with log(a / V0) where V0 = ⟨a⁻¹⟩⁻¹ is the harmonic-mean shear velocity, expresses coordinates in wavelengths L/λ0 = L·fmax/V0, and forms the 5D crust summary vector c ∈ R⁵ fed to FiLM layers.",
+      kv: [["Inputs", "a_in = log(a/V0), c ∈ R⁵, x_s/L"], ["Models", "MIFNO_ND_dv32_160ep_wiggles (13.54M)"], ["Symmetry Link", "Theorem 2 (exact 3-param similarity group)"], ["Robustness", "Completely immune to a_std = 0 bottom-layer blow-up"]]
+    },
+    b_geo: {
+      title: "Family B · 4× FiLM-Conditioned Geology Encoder",
+      desc: "Four 32³ factorized F-FNO layers modulated by FiLM scale/shift vectors generated from the dimensionless crust descriptor c ∈ R⁵. Shares Family A's 16-layer layout without Strict-G1 caps.",
+      kv: [["Tensor Shape", "(B, 32, 32, 32, 32) + FiLM(c)"], ["Modes", "M = (16, 16, 16)"], ["Symmetry Link", "Invariant under (κa, κL, κ_M M0, κ_ρ ρ)"], ["Native Accuracy", "HEMEWS-3D n=200 rel L1 = 1.5605 (#1 native!)"]]
+    },
+    b_src: {
+      title: "Family B · Normalized Mechanism + Crust Conditioning Branch",
+      desc: "Normalizes moment tensor to unit norm m / ||m|| before entering the source branch alongside x_s/L and c, decoupling scalar magnitude M0 exactly into U_M while still mixing mechanism components nonlinearly (superposition error drops from 34% → 6.6%).",
+      kv: [["Input", "[x_s/L, m/||m||, c]"], ["M0 Scaling", "Exact across M0 × 0.01..100 (1.574 constant)"], ["Superposition", "6.6% (improved vs 34% vanilla, not exact R3)"], ["Odd Symmetry", "10% (−M test)"]]
+    },
+    b_post: {
+      title: "Family B · 12× Late z→t Trunk with FiLM Modulation",
+      desc: "Identical 16-layer depth schedule to Family A (8 full-3D post-source layers at D3=32 before expanding 64→128→256→320 with M3 tail [32,40,40]), augmented with FiLM conditioning on c across every layer.",
+      kv: [["D3 Schedule", "[32×8, 64, 128, 256, 320]"], ["M3 Tail", "[32, 40, 40]"], ["Why LeTeil Wins", "Matches 0.56s STF + 8 post-source 3D layers + Π-scaling"], ["Adastra LeTeil", "0.8179 ± 0.0146 (13.5M, Erat=1.01, EG/PG=6.07/7.23)"]]
+    },
+    b_head: {
+      title: "Family B · FiLM + 16-Frequency Time-Feature Q-Heads",
+      desc: "Appends 16 sinusoidal time features and FiLM(c) to the trunk output before predicting dimensionless (uE, uN, uZ) over T=320 (6.4 s). Retains full signal energy (Erat = 1.01 on LeTeil_test, 0.86 on HEMEWS_300).",
+      kv: [["Output Tensor", "(B, 3, 32, 32, 320)"], ["Time Features", "n_time_freqs = 16 (fixed 6.4s grid)"], ["Energy Ratio", "Erat = 1.01 (LeTeil_test), 0.86 (HEMEWS_300)"], ["Limitation", "Fixed to 0.56s ramp & 50 Hz; no surface-force channels"]]
+    },
+    b_out: {
+      title: "Family B · Analytical Buckingham-Π Prefactor U_M",
+      desc: "Multiplies dimensionless network output by U_M = c_ref · M0 · fmax / (ρ · Vs_src^1.5 · V0^1.5 · R) with c_ref = 1.5799e11 s⁻¹. Exact 3-parameter physical similarity under (κa, κL, κ_M M0, κ_ρ ρ) at fixed fmax = 5 Hz.",
+      kv: [["Formula", "u = U_M · u_hat"], ["c_ref", "1.5799 × 10¹¹ s⁻¹ (note dimension!)"], ["Symmetry Link", "Theorem 2 (3-parameter similarity group)"], ["Transfer Benefit", "Beats 52M adastra_v1 on LeTeil_test at ¼ params"]]
+    },
+    c_in: {
+      title: "Family C · Coordinate Alignment (geo_yx, grid_fix) & P_16 Projection",
+      desc: "Transposes stored geology a[ix,iy,iz] → [iy,ix,iz] to match surface receiver indexing (geo_yx=True, verified by 77-event P-onset residuals 70–84 ms vs 126–138 ms), computes dimensionless log(a/V0), uses exact node coordinates x_i = i/N (grid_fix), and applies spectral projection P_16 (dropping Nyquist ±16 identically for N ∈ {32, 64, 128}).",
+      kv: [["Tensor In → Out", "(B, N, N, N) → (B, 4, N, N, N), N ∈ {32, 64, 128}"], ["Models", "arm12_resinv_ampfilm (15.0M), nd48_arm12_unified_p2 (33.4M)"], ["Symmetry Link", "Theorem 2 (Π-Scale) & Theorem 4 (Strict G1)"], ["Measured Impact", "geo_yx: −0.051 rel L1 (B0→B1); eliminates a_std=0 blow-up"]]
+    },
+    c_geo: {
+      title: "Family C · Strict-G1 Anti-Aliased Geology Encoder (Layers 0–3)",
+      desc: "Fixes all 7 cross-resolution drift bugs: physical wavenumber cap |k| < 16 on skip paths (skip_z=8 for warm-start parity) and orthogonal axes of every 1D factorized branch (@geo_caps), plus fixed M=64 quadrature anti-aliased FeedForward FF_aa(v) = S_{64→N} P_16 σ(W S_{N→64} v) (@geo_alias_free, --geo_strict_g1).",
+      kv: [["Quad Grid", "M = 64 fixed independent of input N"], ["Strict G1 Gate", "8.9e-5 (arm12) / 1.79–1.87e-4 (nd48_p2)"], ["Reduction vs Base", "1,610–7,750× lower than uncapped v3final-nd48 (28.8–69.0%)"], ["Symmetry Link", "Theorem 4 + Lemma 4a (zero harmonic folding asymmetry)"]]
+    },
+    c_src: {
+      title: "Family C · Mechanism-Blind Source Branch + GPU Eikonal Travel Times",
+      desc: "Receives ONLY source position x_s/L and crust descriptor c (with cond[:,3]=0 so Δt never enters the trunk) — NEVER moment m or force f. In parallel, a 26-neighbor GPU Bellman–Ford eikonal solver computes P and S first-arrival surfaces T_P(x_r), T_S(x_r) (<4% graph overestimate).",
+      kv: [["Source Input", "position + c ∈ R⁵ (ZERO mechanism leakage)"], ["Eikonal Output", "T_P, T_S on 32×32 receiver grid (in periods of fmax)"], ["Symmetry Link", "Prerequisite for Proposition 1 (R3 = 2.02e-7)"], ["Note for V4", "@source_phys 3D T_S cube was OFF in unified p2 → high-ROI V4 gain"]]
+    },
+    c_post: {
+      title: "Family C · 8× Full-Bandwidth Time Trunk (Immediate z → t at Layer 4)",
+      desc: "Expands the third axis immediately after source injection to D3 = 128 for 5 layers, then 256 → 500 → 500, carrying M3 = 60 temporal Fourier modes (= 1.2 × 5 Hz × 10 s) across all 8 post-source layers. Trade-off vs Family A/B: maximizes 5 Hz × 10 s temporal bandwidth, at the cost of zero 3D (x,y,z) post-source layers.",
+      kv: [["D3 Schedule", "[128×5, 256, 500, 500] (dv=32 or dv=48)"], ["Time Modes", "M3 = 60 from layer 5 onward (layer 4 capped at 17 by D3=32 in)"], ["Ablation Gain", "B7→B9: −0.034 rel L1; dv32→48: −0.039 rel L1"], ["V4 Upgrade", "Insert 4 post-source 3D (x,y,z) layers before z→t"]]
+    },
+    c_head: {
+      title: "Family C · 9-Channel Neural Green's Basis + Arrival-Relative Timewise FiLM",
+      desc: "Predicts 9 dimensionless STF-free basis Green's functions per component (6 elementary moments + 3 elementary surface forces) modulated by zero-initialized, mechanism-blind Timewise FiLM γ(τ), β(τ) driven by arrival-relative features τ_φ = t − T_φ(x_r). Trained with a-priori envelope weight E_prior (27σ late-window gain) outside the forward pass.",
+      kv: [["Basis Output", "3 components × 9 Green channels × 32×32×500"], ["Arrival Feats", "20 channels: σ(τ/w), clip(τ), sin/cos(2π f_k τ)σ(τ/w)"], ["Symmetry Link", "Mechanism-blind FiLM preserves R3; E_prior in loss preserves dt"], ["Multi-Physics", "One model for earthquakes, RIK finite faults, forces & FWI"]]
+    },
+    c_out: {
+      title: "Family C · Exact Contraction → Band-Limited Resampling → U → Linear STF Layer",
+      desc: "Contracts the 9 Green channels linearly with (m, f), applies continuous-time band-limited trigonometric resampling B[·] (cosine taper 0.85–1.0 × 6 Hz) to arbitrary Δt, multiplies by analytical scale U_M / U_F, and applies zero-padded 2T linear convolution with any moment-rate STF and 5 Hz zero-phase Butterworth filter |H_B|².",
+      kv: [["Exact Gates", "R3_M=2.02e-7, R3_F=1.62e-7, dt=0.0092% (STF quad)"], ["Rise-Time 0-Shot", "1.0 / 0.56 / 0.28 / 0.13 s = 1.89 / 2.03 / 2.20 / 2.33"], ["Finite Faults", "Mw 5.2 (210 sf) = 1.541; Mw 4.0 (16 sf) = 2.052"], ["Symmetry Link", "Propositions 1 & 3 + Theorem 2 simultaneously"]]
+    },
+    v4_dct: {
+      title: "Proposed V4 · Node-Aligned DCT-I Along Depth z (Lemma 4b)",
+      desc: "Appends a single z=0 plane (copy of top node) so that every nested grid N ∈ {32, 64, 128} shares identical endpoint reflection centers z = −L and z = 0 under DCT-I. Eliminates periodic wrap-around Gibbs ringing across the 1500→4500 m/s surface–basement jump.",
+      kv: [["Verified Proof", "n=400 1D-z LP16 128³ vs 32³: 18.54% (FFT) → 13.61% (DCT-II) → 4.33% (DCT-I)"], ["Spectral Decay", "O(k⁻¹) → O(k⁻²) with O(K⁻³/²) truncation error"], ["Cost", "Zero new SEM3D runs; pure PyTorch rfft on 2N even-mirror"], ["Impact", "Removes the remaining +0.0172 unseen-128³ sampling bias"]]
+    },
+    v4_phys: {
+      title: "Proposed V4 · Re-Enable @source_phys 3D Eikonal Cube",
+      desc: "Step-0 audit discovered that B14's @source_phys (injecting 8 dimensionless source–geometry fields including the 3D T_S travel-time cube post-source-branch) was still disabled in v3final/unified_p2, despite contributing −0.116 rel L1 in B13→B14.",
+      kv: [["Code Status", "Already implemented in mifno_nd_model.py (zero-init proj)"], ["Symmetry Safety", "Mechanism-blind → preserves exact R3, dt & Strict G1"], ["Diagnostic ROI", "Targets R_hyp (R²=0.388) & T_S (R²=0.341) error axis"], ["Step Cost", "<1% overhead"]]
+    },
+    v4_post3d: {
+      title: "Proposed V4 · Hybrid 4× Post-Source 3D (x,y,z) + 8× Time Trunk (16L, dv64)",
+      desc: "Unites the complementary strengths uncovered by our cross-cluster study: keeps 4 identity-initialized 3D (x,y,z) F-FNO layers AFTER source injection (like Family A/B's 3D wave propagation) before transitioning to 8 full-bandwidth 60-mode time layers (like Family C), scaled to dv=64 (zero overfitting confirmed on dv=48).",
+      kv: [["Architecture", "4 geo 3D + 4 post-src 3D + 8 time = 16L, dv=64"], ["Validation Plan", "Controlled 8h warm-start A/B vs p2 before full V4"], ["Step Cost", "+5–8% over 12L (32³ layers are 6× cheaper than 500-t layers)"], ["Target", "Beat both Family B on HEMEWS/LeTeil AND Family C on v3"]]
+    },
+    v4_move: {
+      title: "Proposed V4 · Re-Enable @moveout_spread + Pure 32³ Zero-Shot G1",
+      desc: "Predicts moveout-aligned, spreading-normalized Green's functions restored linearly via phase ramp e^{-2π i f t_sh} and R_bar/R(x_r), more than doubling low-k lateral wavefield energy capture (0.256 → 0.535) while maintaining exact R3 and dt invariance.",
+      kv: [["Formula", "u(x_r,t) = (R_bar/R) G_al(x_r, t − (0.92 T_P − 0.75)_+)"], ["Ablation Gain", "B9→B13: −0.023 rel L1, PGV −0.275→−0.264"], ["Symmetry Safety", "Linear phase ramp preserves R3 & band-limited dt"], ["Resolution Rule", "32³-only + DCT-I suffices for K=16; add 64³ only for K=32"]]
+    }
+  };
+
+  function selectArchNode(id) {
+    document.querySelectorAll(".arch-node").forEach(n => n.classList.toggle("selected", n.dataset.id === id));
+    const s = ARCH_SPECS[id];
+    if (!s) return;
+    document.getElementById("inspTitle").textContent = s.title;
+    document.getElementById("inspDesc").textContent = s.desc;
+    document.getElementById("inspKv").innerHTML = s.kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  }
+  document.querySelectorAll(".arch-node").forEach(node => {
+    node.addEventListener("click", () => selectArchNode(node.dataset.id));
+  });
+
+  document.querySelectorAll("#archTabs .pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#archTabs .pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const mode = btn.dataset.arch;
+      document.querySelectorAll("#archSvg .lane").forEach(lane => {
+        const l = lane.dataset.lane;
+        if (mode === "all") {
+          lane.style.opacity = "1";
+        } else if (mode === "diff") {
+          lane.style.opacity = "1";
+        } else {
+          lane.style.opacity = (l === mode) ? "1" : "0.22";
+        }
+      });
+      document.querySelectorAll("#archSvg .arch-node").forEach(node => {
+        const isDiff = ["b_in","b_out","c_in","c_geo","c_src","c_post","c_head","c_out","v4_dct","v4_post3d"].includes(node.dataset.id);
+        node.style.opacity = (mode === "diff" && !isDiff) ? "0.28" : "1";
+      });
+      if (mode === "A") selectArchNode("a_post");
+      else if (mode === "B") selectArchNode("b_in");
+      else if (mode === "C") selectArchNode("c_geo");
+      else if (mode === "diff") selectArchNode("c_post");
+    });
+  });
+
+  // ===================== SECTION 4: INTERACTIVE PHYSICS LABS =====================
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // --- Lab 4.1: ReLU Harmonic Folding ---
+  function renderFoldLab() {
+    const k0 = parseInt(document.getElementById("foldK0").value, 10);
+    const N  = parseInt(document.getElementById("foldN").value, 10);
+    const aa = document.getElementById("foldAA").checked;
+    document.getElementById("foldK0Val").textContent = k0;
+
+    const M = aa ? 64 : N;
+    const nyq = Math.floor(M / 2);
+    // Compute exact discrete spectrum of max(cos(2*pi*k0*j/M), 0)
+    const spec = new Array(nyq + 1).fill(0);
+    for (let k = 0; k <= nyq; k++) {
+      let re = 0;
+      for (let j = 0; j < M; j++) {
+        const v = Math.max(Math.cos(2 * Math.PI * k0 * j / M), 0);
+        re += v * Math.cos(2 * Math.PI * k * j / M);
+      }
+      spec[k] = (k === 0 || k === nyq ? 1 : 2) * Math.abs(re) / M;
+    }
+    // Exact continuous harmonics from Lemma 4a (k=0: 1/pi, k=k0: 1/2, k=2*n*k0: 2/(pi*(4n^2-1)))
+    const trueMap = new Map();
+    trueMap.set(0, 1 / Math.PI);
+    trueMap.set(k0, 0.5);
+    const aliasedBins = new Set();
+    let foldInfo = [];
+    for (let n = 1; n <= 4; n++) {
+      const h = 2 * n * k0;
+      const amp = 2 / (Math.PI * (4 * n * n - 1));
+      const alias = Math.abs(((h + Math.floor(M / 2)) % M) - Math.floor(M / 2));
+      if (h > nyq && (!aa || alias < 16)) {
+        aliasedBins.add(alias);
+        if (n <= 2) foldInfo.push(`2·${n}k₀=${h} → k=${alias} (amp ${amp.toFixed(3)})`);
+      }
+      if (h <= nyq) trueMap.set(h, (trueMap.get(h) || 0) + amp);
+    }
+
+    // Apply P_16 low-pass if aa is ON
+    const shownKMax = Math.min(32, nyq);
+    const fg = cssVar("--fg"), muted = cssVar("--muted"), accent = cssVar("--accent"), bad = cssVar("--bad-fg"), rule = cssVar("--rule"), ok = cssVar("--best-fg");
+    const W = 560, H = 235, padL = 44, padR = 16, padT = 26, padB = 34;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const maxBins = 32;
+    const barW = plotW / (maxBins + 1) - 2;
+
+    let svg = `<rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+    // Grid lines
+    for (let g = 0; g <= 5; g++) {
+      const yv = g * 0.1;
+      const y = padT + plotH * (1 - yv / 0.55);
+      svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="${rule}" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${padL-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9.5" font-family="IBM Plex Mono, monospace" fill="${muted}">${yv.toFixed(1)}</text>`;
+    }
+    // P_16 cutoff line
+    const x16 = padL + (16 / (maxBins + 1)) * plotW;
+    svg += `<line x1="${x16.toFixed(1)}" y1="${padT}" x2="${x16.toFixed(1)}" y2="${H-padB}" stroke="${accent}" stroke-width="1.4" stroke-dasharray="5 3"/>`;
+    svg += `<text x="${(x16+4).toFixed(1)}" y="${padT+10}" font-size="9.5" font-family="IBM Plex Mono, monospace" fill="${accent}" font-weight="600">K=16 cutoff</text>`;
+
+    // Bars
+    let foldedEnergyInBand = 0;
+    for (let k = 0; k <= shownKMax; k++) {
+      let val = spec[k] || 0;
+      const dropped = aa && k >= 16;
+      const isAliased = !aa && aliasedBins.has(k) && k < 16;
+      if (isAliased) {
+        const expected = trueMap.get(k) || 0;
+        foldedEnergyInBand += Math.abs(val - expected);
+      }
+      const x = padL + (k / (maxBins + 1)) * plotW + 1;
+      const h = Math.min(plotH, (val / 0.55) * plotH);
+      const y = padT + plotH - h;
+      let fill = accent;
+      if (dropped) fill = muted;
+      else if (isAliased) fill = bad;
+      else if (k === k0 || k === 0) fill = ok;
+      const opacity = dropped ? "0.25" : "0.9";
+      svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, barW).toFixed(1)}" height="${Math.max(0.5, h).toFixed(1)}" fill="${fill}" opacity="${opacity}" rx="1.5"><title>k=${k}: |c_k|=${val.toFixed(4)}</title></rect>`;
+      if (k % 4 === 0) {
+        svg += `<text x="${(x + barW/2).toFixed(1)}" y="${H-16}" text-anchor="middle" font-size="9.5" font-family="IBM Plex Mono, monospace" fill="${muted}">${k}</text>`;
+      }
+    }
+    svg += `<text x="${padL + plotW/2}" y="${H-3}" text-anchor="middle" font-size="10" fill="${muted}">Fourier Wavenumber k (green = fundamental/DC, red = folded alias inside k&lt;16)</text>`;
+    svg += `<text x="${padL}" y="15" font-size="10.5" font-weight="600" fill="${fg}">Spectrum of ReLU(cos(2π·${k0}·z/L)) on N=${N} ${aa ? "→ Strict-G1 M=64 + P₁₆" : "(Naive Pointwise)"}</text>`;
+
+    document.getElementById("foldSvg").innerHTML = svg;
+
+    // Exact N=32 vs N=64 mismatch in k<16
+    const readout = aa
+      ? `<b>STRICT-G1 ON (Fixed M=64 &rarr; P<sub>16</sub>):</b> Output for k &lt; 16 is <b>BIT-IDENTICAL</b> across N = 32, 64, 128 (G1 = 0.0000 in exact arithmetic). Harmonics k &ge; 16 (grayed) are projected out cleanly before returning to grid N.`
+      : (foldInfo.length > 0
+        ? `<b style="color:${bad};">ALIASING DETECTED on N=${N}:</b> ${foldInfo.join("; ")}. In-band (k &lt; 16) folded error vs N=64: <b>${foldedEnergyInBand.toFixed(3)}</b> &mdash; explains the 36&ndash;41% residual floor before anti-aliasing!`
+        : `<b style="color:${ok};">No primary alias inside k &lt; 16</b> at k<sub>0</sub>=${k0}, N=${N} (2k<sub>0</sub>=${2*k0} &le; Nyq=${nyq}). Switch to N=32 with k<sub>0</sub> &ge; 9 to see harmonic folding appear in red!`);
+    document.getElementById("foldReadout").innerHTML = readout;
+  }
+
+  // --- Lab 4.2: Boundary Explorer (FFT vs DCT-II vs Node-Aligned DCT-I) ---
+  function sampleProfile(z) {
+    // Realistic HEMEWS-style layered profile on z in [0, 1] (0 = basement 4500 m/s, 1 = surface 1200 m/s)
+    if (z < 0.1875) return 4500;
+    if (z < 0.45)   return 3550 + 180 * Math.sin(22 * z);
+    if (z < 0.72)   return 2400 - 200 * Math.cos(28 * z);
+    if (z < 0.90)   return 1750 - 150 * (z - 0.72) / 0.18;
+    return 1200;
+  }
+
+  function toLogNorm(arr) {
+    let invSum = 0;
+    for (let i = 0; i < arr.length; i++) invSum += 1 / arr[i];
+    const v0 = arr.length / invSum;
+    return arr.map(v => Math.log(v / v0));
+  }
+
+  function specDownFFT(arr, K, outN) {
+    const N = arr.length;
+    const re = new Array(K).fill(0), im = new Array(K).fill(0);
+    for (let k = 0; k < K; k++) {
+      let sr = 0, si = 0;
+      for (let j = 0; j < N; j++) {
+        const ang = -2 * Math.PI * k * j / N;
+        sr += arr[j] * Math.cos(ang);
+        si += arr[j] * Math.sin(ang);
+      }
+      re[k] = sr / N; im[k] = si / N;
+    }
+    const out = new Array(outN).fill(0);
+    for (let j = 0; j < outN; j++) {
+      let s = re[0];
+      for (let k = 1; k < K; k++) {
+        const ang = 2 * Math.PI * k * j / outN;
+        s += 2 * (re[k] * Math.cos(ang) - im[k] * Math.sin(ang));
+      }
+      out[j] = s;
+    }
+    return out;
+  }
+
+  function specDownDCT2(arr, K, outN) {
+    const N = arr.length;
+    const M = Math.min(2 * K, outN);
+    const c = new Array(M).fill(0);
+    for (let k = 0; k < M; k++) {
+      let s = 0;
+      for (let j = 0; j < N; j++) s += arr[j] * Math.cos(Math.PI * k * (j + 0.5) / N);
+      c[k] = s * (k === 0 ? 1 / N : 2 / N);
+    }
+    const out = new Array(outN).fill(0);
+    for (let j = 0; j < outN; j++) {
+      let s = 0;
+      for (let k = 0; k < M; k++) s += c[k] * Math.cos(Math.PI * k * (j + 0.5) / outN);
+      out[j] = s;
+    }
+    return out;
+  }
+
+  function specDownDCT1(arr, K, outN) {
+    // Append z=0 copy of top node -> length N+1 on grid j/N, j=0..N
+    const ext = arr.concat([arr[arr.length - 1]]);
+    const N = ext.length - 1;
+    const maxK = Math.min(2 * K - 1, outN);
+    const c = new Array(maxK + 1).fill(0);
+    for (let k = 0; k <= maxK; k++) {
+      let s = 0.5 * (ext[0] + (k % 2 === 0 ? ext[N] : -ext[N]));
+      for (let j = 1; j < N; j++) s += ext[j] * Math.cos(Math.PI * k * j / N);
+      c[k] = (2 / N) * s * (k === 0 || k === N ? 0.5 : 1);
+    }
+    const out = new Array(outN).fill(0);
+    for (let j = 0; j < outN; j++) {
+      let s = 0;
+      for (let k = 0; k <= maxK; k++) s += c[k] * Math.cos(Math.PI * k * j / outN);
+      out[j] = s;
+    }
+    return out;
+  }
+
+  function relL2(a, b) {
+    let num = 0, den = 0;
+    for (let i = 0; i < a.length; i++) { num += (a[i]-b[i])**2; den += b[i]**2; }
+    return Math.sqrt(num / Math.max(den, 1e-12));
+  }
+
+  function renderDctLab() {
+    const K = parseInt(document.getElementById("dctK").value, 10);
+    const mode = document.getElementById("dctMode").value;
+    document.getElementById("dctKVal").textContent = K;
+
+    const a32  = toLogNorm(Array.from({length: 32},  (_, j) => sampleProfile(j / 32)));
+    const a128 = toLogNorm(Array.from({length: 128}, (_, j) => sampleProfile(j / 128)));
+
+    const f32   = specDownFFT(a32, K, 32),   f128   = specDownFFT(a128, K, 32);
+    const d2_32 = specDownDCT2(a32, K, 32),  d2_128 = specDownDCT2(a128, K, 32);
+    const d1_32 = specDownDCT1(a32, K, 32),  d1_128 = specDownDCT1(a128, K, 32);
+
+    const eFFT = relL2(f128, f32) * 100;
+    const eD2  = relL2(d2_128, d2_32) * 100;
+    const eD1  = relL2(d1_128, d1_32) * 100;
+
+    const fg = cssVar("--fg"), muted = cssVar("--muted"), rule = cssVar("--rule");
+    const cFFT = cssVar("--bad-fg"), cD2 = cssVar("--warn-fg"), cD1 = cssVar("--best-fg");
+    const W = 560, H = 235, padL = 48, padR = 16, padT = 26, padB = 34;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const vmin = -0.95, vmax = 0.85;
+    const sx = (j, n) => padL + (j / n) * plotW;
+    const sy = v => padT + plotH * (1 - (v - vmin) / (vmax - vmin));
+
+    let svg = `<rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+    for (const v of [-0.75, -0.25, 0.25, 0.75]) {
+      const y = sy(v);
+      svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W-padR}" y2="${y.toFixed(1)}" stroke="${rule}" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${padL-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9.5" font-family="IBM Plex Mono, monospace" fill="${muted}">${v.toFixed(2)}</text>`;
+    }
+
+    const poly = (arr, n, col, w, dash) => {
+      const pts = arr.map((v, j) => `${sx(j, n).toFixed(1)},${sy(v).toFixed(1)}`).join(" ");
+      return `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ""}/>`;
+    };
+
+    // True 128-node log(Vs/V0) profile
+    svg += poly(a128, 128, muted, 1.4, "4 3");
+    if (mode === "all" || mode === "fft")  svg += poly(f128, 32, cFFT, 2.0, "");
+    if (mode === "all" || mode === "dct2") svg += poly(d2_128, 32, cD2, 1.8, "");
+    if (mode === "all" || mode === "dct1") svg += poly(d1_128, 32, cD1, 2.2, "");
+
+    svg += `<text x="${padL}" y="15" font-size="10.5" font-weight="600" fill="${fg}">log(Vs/V0) Spectral Projection 128&rarr;32 at K=${K} (Gray dashed = truth)</text>`;
+    svg += `<text x="${padL + plotW/2}" y="${H-4}" text-anchor="middle" font-size="10" fill="${muted}">Depth z: Basement (&minus;9.6 km, 4500 m/s)  &rarr;  Free Surface (0 km, 1200 m/s)</text>`;
+    // Legend
+    svg += `<g font-size="9.5" font-family="IBM Plex Mono, monospace">
+      <line x1="${W-244}" y1="42" x2="${W-226}" y2="42" stroke="${cFFT}" stroke-width="2.2"/><text x="${W-221}" y="45" fill="${cFFT}">FFT (O(k⁻¹), Gibbs)</text>
+      <line x1="${W-244}" y1="57" x2="${W-226}" y2="57" stroke="${cD2}" stroke-width="2.0"/><text x="${W-221}" y="60" fill="${cD2}">DCT-II (cell-shift)</text>
+      <line x1="${W-244}" y1="72" x2="${W-226}" y2="72" stroke="${cD1}" stroke-width="2.2"/><text x="${W-221}" y="75" fill="${cD1}">DCT-I + z=0 (O(k⁻²))</text>
+    </g>`;
+
+    document.getElementById("dctSvg").innerHTML = svg;
+    document.getElementById("dctReadout").innerHTML =
+      `<b>Toy Profile 128&rarr;32 vs 32&rarr;32 Shift (K=${K}):</b> ` +
+      `<span style="color:${cFFT};">FFT ${eFFT.toFixed(2)}%</span> &nbsp;|&nbsp; ` +
+      `<span style="color:${cD2};">DCT-II ${eD2.toFixed(2)}%</span> &nbsp;|&nbsp; ` +
+      `<span style="color:${cD1};"><b>Node DCT-I ${eD1.toFixed(2)}%</b></span><br>` +
+      `<b>Verified HEMEWS n=400 (K=16):</b> Periodic FFT <code>18.54%</code> &rarr; Cell DCT-II <code>13.61%</code> &rarr; <b>Node-Aligned DCT-I <code>4.33%</code> (4.3&times; lower)</b>.`;
+  }
+
+  // --- Lab 4.3: Bayes Shrinkage + (rho, E) Plane + Giles MLMC ---
+  function renderBayesMlmcLab() {
+    const sigMs = parseFloat(document.getElementById("jitSig").value);
+    const cRatio = parseFloat(document.getElementById("mlmcC").value);
+    const vRatio = parseFloat(document.getElementById("mlmcV").value);
+    document.getElementById("jitSigVal").textContent = sigMs.toFixed(1) + " ms";
+    document.getElementById("mlmcCVal").textContent = cRatio.toFixed(2) + "×";
+    document.getElementById("mlmcVVal").textContent = vRatio.toFixed(3);
+
+    const fg = cssVar("--fg"), muted = cssVar("--muted"), rule = cssVar("--rule"), accent = cssVar("--accent");
+    const cA = cssVar("--fam-a"), cB = cssVar("--fam-b"), cC = cssVar("--fam-c"), cE = cssVar("--ens"), bad = cssVar("--bad-fg"), ok = cssVar("--best-fg");
+
+    let svg = `<rect x="0" y="0" width="1180" height="295" fill="transparent"/>`;
+
+    // ---- SUBPANEL A: e^(-w^2 sigma^2 / 2) vs f (x: 45..365, y: 34..250) ----
+    const x0a = 48, x1a = 365, y0a = 34, y1a = 250;
+    const sxa = f => x0a + (f / 5) * (x1a - x0a);
+    const sya = a => y1a - a * (y1a - y0a);
+    svg += `<text x="${x0a}" y="18" font-size="11" font-weight="600" fill="${fg}">(a) Timing-Jitter Shrinkage exp(−ω²σ²/2)</text>`;
+    for (let v = 0; v <= 1.01; v += 0.25) {
+      const y = sya(v);
+      svg += `<line x1="${x0a}" y1="${y.toFixed(1)}" x2="${x1a}" y2="${y.toFixed(1)}" stroke="${rule}" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${x0a-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9" font-family="IBM Plex Mono, monospace" fill="${muted}">${v.toFixed(2)}</text>`;
+    }
+    for (let f = 0; f <= 5; f++) {
+      const x = sxa(f);
+      svg += `<text x="${x.toFixed(1)}" y="${y1a+15}" text-anchor="middle" font-size="9" font-family="IBM Plex Mono, monospace" fill="${muted}">${f} Hz</text>`;
+    }
+    // Draw live sigma curve
+    const sigSec = sigMs / 1000;
+    let pts = [];
+    for (let i = 0; i <= 80; i++) {
+      const f = (i / 80) * 5;
+      const w = 2 * Math.PI * f;
+      const val = Math.exp(-0.5 * w * w * sigSec * sigSec);
+      pts.push(`${sxa(f).toFixed(1)},${sya(val).toFixed(1)}`);
+    }
+    svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${accent}" stroke-width="2.4"/>`;
+    // Measured nd48_p2 A_proj_al points (Force vs Sharp Moment)
+    const fBands = [0.5, 1.5, 2.5, 4.0];
+    const forcePts = [0.955, 0.941, 0.941, 0.907];
+    const sharpPts = [0.815, 0.668, 0.561, 0.393];
+    fBands.forEach((f, idx) => {
+      svg += `<circle cx="${sxa(f).toFixed(1)}" cy="${sya(forcePts[idx]).toFixed(1)}" r="4.3" fill="${ok}" stroke="${fg}" stroke-width="0.8"><title>Force A_proj_al @ ${f} Hz: ${forcePts[idx]}</title></circle>`;
+      svg += `<rect x="${(sxa(f)-3.8).toFixed(1)}" y="${(sya(sharpPts[idx])-3.8).toFixed(1)}" width="7.6" height="7.6" fill="${cC}" stroke="${fg}" stroke-width="0.8"><title>Sharp Moment A_proj_al @ ${f} Hz: ${sharpPts[idx]}</title></rect>`;
+    });
+    svg += `<g font-size="9" font-family="IBM Plex Mono, monospace">
+      <circle cx="${x0a+10}" cy="${y1a-30}" r="3.8" fill="${ok}"/><text x="${x0a+18}" y="${y1a-27}" fill="${muted}">p2 Force A_proj (σ=9.2ms)</text>
+      <rect x="${x0a+6.5}" y="${y1a-18}" width="7" height="7" fill="${cC}"/><text x="${x0a+18}" y="${y1a-11}" fill="${muted}">p2 Sharp Mom (σ=29.2ms)</text>
+    </g>`;
+
+    // ---- SUBPANEL B: (rho, E_rat) Plane with E* = rho^2 (x: 430..765, y: 34..250) ----
+    const x0b = 435, x1b = 765, y0b = 34, y1b = 250;
+    const sxb = r => x0b + ((r - 0.35) / 0.65) * (x1b - x0b); // rho in [0.35, 1.0]
+    const syb = e => y1b - (e / 1.15) * (y1b - y0b);          // E in [0, 1.15]
+    svg += `<text x="${x0b}" y="18" font-size="11" font-weight="600" fill="${fg}">(b) Bayes Plane (ρ_eff, E_rat) &amp; Optimal E* = ρ²</text>`;
+    for (let e = 0; e <= 1.01; e += 0.25) {
+      const y = syb(e);
+      svg += `<line x1="${x0b}" y1="${y.toFixed(1)}" x2="${x1b}" y2="${y.toFixed(1)}" stroke="${rule}" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${x0b-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9" font-family="IBM Plex Mono, monospace" fill="${muted}">${e.toFixed(2)}</text>`;
+    }
+    for (const r of [0.4, 0.55, 0.7, 0.85, 1.0]) {
+      const x = sxb(r);
+      svg += `<text x="${x.toFixed(1)}" y="${y1b+15}" text-anchor="middle" font-size="9" font-family="IBM Plex Mono, monospace" fill="${muted}">${r.toFixed(2)}</text>`;
+    }
+    svg += `<text x="${(x0b+x1b)/2}" y="${y1b+30}" text-anchor="middle" font-size="9.5" fill="${muted}">Implied Effective Correlation ρ_eff = (1 + E − L2B²)/(2√E)</text>`;
+    // Optimal parabola E* = rho^2
+    let pCurve = [];
+    for (let i = 0; i <= 60; i++) {
+      const r = 0.35 + (i / 60) * 0.65;
+      pCurve.push(`${sxb(r).toFixed(1)},${syb(r*r).toFixed(1)}`);
+    }
+    svg += `<polyline points="${pCurve.join(" ")}" fill="none" stroke="${ok}" stroke-width="2.2" stroke-dasharray="6 3"/>`;
+    svg += `<text x="${sxb(0.76).toFixed(1)}" y="${syb(0.50).toFixed(1)}" font-size="9.5" font-weight="600" font-family="IBM Plex Mono, monospace" fill="${ok}">E* = ρ² (opt L2)</text>`;
+
+    // Verified Adastra points (L2B, Erat -> implied rho_eff)
+    const adPts = [
+      {lbl:"ND32·HEMEWS",  l2:0.4290, e:0.86, col:cB, dx:-64, dy:14},
+      {lbl:"ND32·LeTeil",  l2:0.8079, e:1.01, col:cB, dx:7,   dy:4},
+      {lbl:"ND32·hard40",  l2:0.8755, e:0.76, col:cB, dx:-72, dy:-7},
+      {lbl:"p2·LeTeil",    l2:0.8712, e:0.50, col:cC, dx:-58, dy:-8},
+      {lbl:"p2·hard40",    l2:0.8517, e:0.35, col:cC, dx:8,   dy:12},
+      {lbl:"v1·LeTeil",    l2:0.8393, e:0.55, col:muted, dx:7, dy:3},
+      {lbl:"Hyb4·LeTeil",  l2:0.7796, e:0.64, col:cE, dx:7,   dy:-6},
+      {lbl:"Hyb4·hard40",  l2:0.8284, e:0.51, col:cE, dx:7,   dy:4}
+    ];
+    adPts.forEach(p => {
+      const rho = (1 + p.e - p.l2 * p.l2) / (2 * Math.sqrt(p.e));
+      const cx = sxb(rho), cy = syb(p.e);
+      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.8" fill="${p.col}" stroke="${fg}" stroke-width="0.9"><title>${p.lbl}: L2B=${p.l2}, Erat=${p.e}, ρ_eff=${rho.toFixed(3)}</title></circle>`;
+      svg += `<text x="${(cx+p.dx).toFixed(1)}" y="${(cy+p.dy).toFixed(1)}" font-size="8.6" font-weight="600" font-family="IBM Plex Mono, monospace" fill="${p.col}">${p.lbl}</text>`;
+    });
+
+    // ---- SUBPANEL C: Giles MLMC Speedup vs C1/C0 (x: 830..1160, y: 34..250) ----
+    const x0c = 835, x1c = 1160, y0c = 34, y1c = 250;
+    const sxc = c => x0c + ((c - 1.0) / 7.0) * (x1c - x0c);
+    const syc = s => y1c - (Math.min(s, 4.0) / 4.0) * (y1c - y0c);
+    svg += `<text x="${x0c}" y="18" font-size="11" font-weight="600" fill="${fg}">(c) Giles MLMC Speedup S vs Cost Ratio C₁/C₀</text>`;
+    for (let s = 0; s <= 4; s += 1) {
+      const y = syc(s);
+      svg += `<line x1="${x0c}" y1="${y.toFixed(1)}" x2="${x1c}" y2="${y.toFixed(1)}" stroke="${s===1 ? bad : rule}" stroke-dasharray="${s===1 ? "5 3" : "3 3"}" stroke-width="${s===1 ? 1.4 : 1}"/>`;
+      svg += `<text x="${x0c-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9" font-family="IBM Plex Mono, monospace" fill="${s===1 ? bad : muted}">${s}×</text>`;
+    }
+    for (const c of [1, 2, 4, 6, 8]) {
+      svg += `<text x="${sxc(c).toFixed(1)}" y="${y1c+15}" text-anchor="middle" font-size="9" font-family="IBM Plex Mono, monospace" fill="${muted}">${c}×</text>`;
+    }
+    svg += `<text x="${(x0c+x1c)/2}" y="${y1c+30}" text-anchor="middle" font-size="9.5" fill="${muted}">Fine / Coarse Step Cost Ratio C₁ / C₀</text>`;
+
+    // Measured V1/V0 = 1.113 / 1.360 = 0.8184
+    const v1OverV0 = 1.113 / 1.360;
+    let mlmcCurve = [], boundCurve = [];
+    for (let i = 0; i <= 70; i++) {
+      const cr = 1.0 + (i / 70) * 7.0;
+      const sMax = v1OverV0 * cr;
+      const denom = Math.pow(Math.sqrt(1 / v1OverV0) + Math.sqrt(vRatio * (1 + cr)), 2);
+      const sVal = cr / denom;
+      mlmcCurve.push(`${sxc(cr).toFixed(1)},${syc(sVal).toFixed(1)}`);
+      boundCurve.push(`${sxc(cr).toFixed(1)},${syc(sMax).toFixed(1)}`);
+    }
+    svg += `<polyline points="${boundCurve.join(" ")}" fill="none" stroke="${muted}" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+    svg += `<polyline points="${mlmcCurve.join(" ")}" fill="none" stroke="${accent}" stroke-width="2.4"/>`;
+
+    // Current slider dot & measured input-only dot
+    const curSMax = v1OverV0 * cRatio;
+    const curS = cRatio / Math.pow(Math.sqrt(1 / v1OverV0) + Math.sqrt(vRatio * (1 + cRatio)), 2);
+    const measS = 1.13 / Math.pow(Math.sqrt(1 / v1OverV0) + Math.sqrt(0.0239 * (1 + 1.13)), 2);
+    svg += `<circle cx="${sxc(1.13).toFixed(1)}" cy="${syc(measS).toFixed(1)}" r="4.8" fill="${bad}" stroke="${fg}" stroke-width="0.9"/>`;
+    svg += `<text x="${(sxc(1.13)+7).toFixed(1)}" y="${(syc(measS)+13).toFixed(1)}" font-size="8.8" font-weight="600" font-family="IBM Plex Mono, monospace" fill="${bad}">Input-only (0.64×)</text>`;
+    svg += `<circle cx="${sxc(cRatio).toFixed(1)}" cy="${syc(curS).toFixed(1)}" r="5.5" fill="${curS >= 1 ? ok : bad}" stroke="${fg}" stroke-width="1.2"/>`;
+    svg += `<text x="${(sxc(cRatio)+7).toFixed(1)}" y="${(syc(curS)-6).toFixed(1)}" font-size="9.2" font-weight="700" font-family="IBM Plex Mono, monospace" fill="${curS >= 1 ? ok : bad}">S=${curS.toFixed(2)}×</text>`;
+
+    document.getElementById("bayesMlmcSvg").innerHTML = svg;
+
+    const a4Hz = Math.exp(-0.5 * Math.pow(2 * Math.PI * 4 * sigSec, 2));
+    document.getElementById("bayesMlmcReadout").innerHTML =
+      `<b>(a) Shrinkage @ 4 Hz:</b> exp(&minus;&omega;&sup2;&sigma;&sup2;/2) = <b>${a4Hz.toFixed(3)}</b> (energy ${ (a4Hz*a4Hz).toFixed(3) }) &nbsp;|&nbsp; ` +
+      `<b>(b) Crossover Proof:</b> On <code>hard40</code>, <code>ND32</code> has higher &rho;<sub>eff</sub>=0.570 vs <code>p2</code> 0.528, yet <code>p2</code> wins L2B (0.852 vs 0.876) because <code>Erat=0.35</code> sits right on the optimal parabola <b>E* = &rho;&sup2; &approx; 0.28</b>! &nbsp;|&nbsp; ` +
+      `<b>(c) Giles MLMC:</b> At C<sub>1</sub>/C<sub>0</sub>=${cRatio.toFixed(2)}&times;, variance-free bound S<sub>max</sub>=<b>${curSMax.toFixed(2)}&times;</b>, exact S=<b>${curS.toFixed(2)}&times;</b> (${curS < 1 ? "<span style='color:"+bad+"'>SLOWER than pure fine MC</span>" : "<span style='color:"+ok+"'>NET WIN over fine MC</span>"}).`;
+  }
+
+  function renderAllLabs() {
+    renderFoldLab();
+    renderDctLab();
+    renderBayesMlmcLab();
+  }
+
+  ["foldK0","foldN","foldAA"].forEach(id => document.getElementById(id).addEventListener("input", renderFoldLab));
+  ["dctK","dctMode"].forEach(id => document.getElementById(id).addEventListener("input", renderDctLab));
+  ["jitSig","mlmcC","mlmcV"].forEach(id => document.getElementById(id).addEventListener("input", renderBayesMlmcLab));
+  document.getElementById("presetForce").addEventListener("click", () => { document.getElementById("jitSig").value = 9.2; renderBayesMlmcLab(); });
+  document.getElementById("presetMom").addEventListener("click", () => { document.getElementById("jitSig").value = 29.2; renderBayesMlmcLab(); });
+
+  // ===================== SECTION 5: INTERACTIVE BENCHMARK EXPLORER =====================
+  const BENCH_DATA = {
+    adastra: {
+      note: "Adastra (CINES MI250X, commit dbbbc1f) strictly zero-shot evaluation on synthetic LeTeil SEM3D splits + HEMEWS_300. Perrone rMSE = rel_L1 / 3 (1.0 = zero predictor); ±95% test-sample CIs. Green = numerically best in column (note overlapping marginal CIs between top single models on LeTeil_test and hard40).",
+      metrics: [
+        {key:"leteil",  label:"LeTeil_test rMSE ↓", lower:true,  ciKey:"leteil_ci"},
+        {key:"pool50",  label:"pool_rand50 rMSE ↓", lower:true,  ciKey:"pool50_ci"},
+        {key:"hard40",  label:"hard40 rMSE ↓",      lower:true,  ciKey:"hard40_ci"},
+        {key:"ext40",   label:"extreme_new40 ↓",    lower:true,  ciKey:"ext40_ci"},
+        {key:"hem300",  label:"HEMEWS_300 rMSE ↓",  lower:true,  ciKey:"hem300_ci"},
+        {key:"eg",      label:"LeTeil_test EG ↑",   lower:false, ciKey:null}
+      ],
+      columns: [
+        {key:"model",   label:"Model (Cluster / Family)", fmt:"txt"},
+        {key:"params",  label:"Params (M)", fmt:"num1"},
+        {key:"leteil",  label:"LeTeil_test (n=99)", fmt:"ci", ciKey:"leteil_ci", lower:true},
+        {key:"pool50",  label:"pool_rand50 (n=50)", fmt:"ci", ciKey:"pool50_ci", lower:true},
+        {key:"hard40",  label:"hard40 (n=40)", fmt:"ci", ciKey:"hard40_ci", lower:true},
+        {key:"ext40",   label:"extreme_new40 (n=40)", fmt:"ci", ciKey:"ext40_ci", lower:true},
+        {key:"hem300",  label:"HEMEWS_300", fmt:"ci", ciKey:"hem300_ci", lower:true},
+        {key:"l2b",     label:"LeTeil L2B", fmt:"num4", lower:true},
+        {key:"erat",    label:"LeTeil Erat", fmt:"num2"},
+        {key:"egpg",    label:"LeTeil EG/PG", fmt:"raw"}
+      ],
+      rows: [
+        {model:"jz_MIFNO_ND_dv32_160ep_wiggles (Fam B)", params:13.54, leteil:0.8179, leteil_ci:0.0146, pool50:0.9110, pool50_ci:0.0196, hard40:0.9286, hard40_ci:0.0231, ext40:0.9749, ext40_ci:0.0126, hem300:0.5038, hem300_ci:0.0155, l2b:0.8079, erat:1.01, eg:6.07, egpg:"6.07 / 7.23", col:"var(--fam-b)"},
+        {model:"jz_MIFNO3D_dv32_160ep_wiggles (Fam A)",  params:13.43, leteil:0.8764, leteil_ci:0.0424, pool50:0.9037, pool50_ci:0.0200, hard40:0.9487, hard40_ci:0.0491, ext40:0.9658, ext40_ci:0.0117, hem300:0.5075, hem300_ci:0.0145, l2b:0.8016, erat:0.95, eg:5.83, egpg:"5.83 / 7.25", col:"var(--fam-a)"},
+        {model:"jz_MIFNO3D_dv16_200ep_noclip (Fam A)",   params:3.40,  leteil:0.9202, leteil_ci:0.0475, pool50:0.9302, pool50_ci:0.0241, hard40:0.9806, hard40_ci:0.0570, ext40:0.9932, ext40_ci:0.0225, hem300:0.5784, hem300_ci:0.0148, l2b:0.8386, erat:0.90, eg:5.54, egpg:"5.54 / 7.13", col:"var(--fam-a)"},
+        {model:"jz_nd48_arm12_unified_p2 (Fam C)",       params:33.39, leteil:0.9101, leteil_ci:0.0204, pool50:0.9094, pool50_ci:0.0097, hard40:0.9012, hard40_ci:0.0120, ext40:0.9436, ext40_ci:0.0084, hem300:0.6346, hem300_ci:0.0125, l2b:0.8712, erat:0.50, eg:5.88, egpg:"5.88 / 6.47", col:"var(--fam-c)"},
+        {model:"jz_arm12_resinv_ampfilm (Fam C)",        params:15.02, leteil:0.9545, leteil_ci:0.0154, pool50:0.9661, pool50_ci:0.0129, hard40:0.9554, hard40_ci:0.0149, ext40:0.9722, ext40_ci:0.0130, hem300:0.6593, hem300_ci:0.0125, l2b:0.8825, erat:0.55, eg:5.82, egpg:"5.82 / 6.23", col:"var(--fam-c)"},
+        {model:"adastra_v1_dv64_L16 (Adastra)",          params:51.97, leteil:0.8261, leteil_ci:0.0292, pool50:0.8851, pool50_ci:0.0137, hard40:0.9129, hard40_ci:0.0315, ext40:0.9430, ext40_ci:0.0081, hem300:0.5031, hem300_ci:0.0149, l2b:0.8393, erat:0.55, eg:5.70, egpg:"5.70 / 7.26", col:"var(--muted)"},
+        {model:"adastra_v2_soap_dv64_L24_ema (Adastra)", params:78.43, leteil:0.9799, leteil_ci:0.0632, pool50:0.9403, pool50_ci:0.0233, hard40:0.9836, hard40_ci:0.0689, ext40:0.9928, ext40_ci:0.0200, hem300:0.6512, hem300_ci:0.0147, l2b:0.8874, erat:0.86, eg:5.46, egpg:"5.46 / 6.69", col:"var(--muted)"},
+        {model:"jz_ens_top3 (JZ Zero-Shot Ensemble)",    params:60.36, leteil:0.7882, leteil_ci:0.0167, pool50:0.8701, pool50_ci:0.0126, hard40:0.8808, hard40_ci:0.0180, ext40:0.9334, ext40_ci:0.0086, hem300:0.5047, hem300_ci:0.0142, l2b:0.7723, erat:0.70, eg:6.07, egpg:"6.07 / 7.23", col:"var(--ens)", sep:true},
+        {model:"hybrid_adastra_jz_4m (#1 ALL SPLITS)",   params:112.33,leteil:0.7822, leteil_ci:0.0182, pool50:0.8661, pool50_ci:0.0125, hard40:0.8801, hard40_ci:0.0198, ext40:0.9293, ext40_ci:0.0082, hem300:0.4903, hem300_ci:0.0145, l2b:0.7796, erat:0.64, eg:6.00, egpg:"6.00 / 7.31", col:"var(--ens)"}
+      ]
+    },
+    jz_v3: {
+      note: "Jean-Zay A100 broadband v3 multi-physics suite (10 s @ 50 Hz, 0.13 s STF, NGLL=7, MPML, n=400). Metric is 3-component summed relative L1 (3.0 = zero prediction; lower is better). Grid 128³ is strictly held out from all training.",
+      metrics: [
+        {key:"rf32",  label:"RF 32³ rel L1 ↓",  lower:true},
+        {key:"rf64",  label:"RF 64³ rel L1 ↓",  lower:true},
+        {key:"rf128", label:"RF 128³* rel L1 ↓",lower:true},
+        {key:"sharp", label:"Sharp rel L1 ↓",   lower:true},
+        {key:"force", label:"Force rel L1 ↓",   lower:true},
+        {key:"mw52",  label:"Mw 5.2 Fault ↓",   lower:true}
+      ],
+      columns: [
+        {key:"model", label:"Model / Ablation", fmt:"txt"},
+        {key:"rf32",  label:"RF 32³", fmt:"num3", lower:true},
+        {key:"rf64",  label:"RF 64³", fmt:"num3", lower:true},
+        {key:"rf128", label:"RF 128³*", fmt:"num3", lower:true},
+        {key:"sharp", label:"Sharp (n=400)", fmt:"num3", lower:true},
+        {key:"force", label:"Force (n=400)", fmt:"num3", lower:true},
+        {key:"fwi",   label:"FWI (10×25)", fmt:"num3", lower:true},
+        {key:"mw52",  label:"Mw 5.2 (210sf)", fmt:"num3", lower:true},
+        {key:"mw40",  label:"Mw 4.0 (16sf)", fmt:"num3", lower:true},
+        {key:"rise",  label:"Rise 1/.56/.28/.13s", fmt:"raw"}
+      ],
+      rows: [
+        {model:"B0 (Vanilla v2 recipe)",          rf32:2.968, rf64:null,  rf128:null,  sharp:null,  force:null,  fwi:null,  mw52:null,  mw40:null,  rise:"5.39/3.76/3.09/2.96", col:"var(--muted)"},
+        {model:"B2 (+Spectral Head + STF)",       rf32:2.816, rf64:null,  rf128:null,  sharp:null,  force:null,  fwi:null,  mw52:null,  mw40:null,  rise:"2.68/2.65/2.72/2.80", col:"var(--muted)"},
+        {model:"B7 (+6-ch Linear Green)",         rf32:2.721, rf64:null,  rf128:null,  sharp:null,  force:null,  fwi:null,  mw52:null,  mw40:null,  rise:"—", col:"var(--muted)"},
+        {model:"B14 (Bundle, 9.7k, 60 ep)",       rf32:2.548, rf64:2.895, rf128:3.022, sharp:2.571, force:null,  fwi:null,  mw52:1.871, mw40:2.267, rise:"2.13/2.25/2.38/2.49", col:"var(--muted)"},
+        {model:"v3final-nd (dv32, 40k)",          rf32:2.546, rf64:2.656, rf128:2.742, sharp:2.524, force:1.609, fwi:1.495, mw52:1.729, mw40:2.336, rise:"2.02/2.16/2.34/2.47", col:"var(--fam-a)"},
+        {model:"v3final-vanilla (dv32 fixed)",    rf32:2.534, rf64:2.632, rf128:2.717, sharp:2.504, force:1.577, fwi:1.453, mw52:1.722, mw40:2.300, rise:"1.97/2.13/2.32/2.46", col:"var(--fam-a)"},
+        {model:"v3final-nd48 (dv48, pre-G1)",     rf32:2.507, rf64:2.664, rf128:2.743, sharp:2.479, force:1.548, fwi:1.432, mw52:1.609, mw40:2.231, rise:"1.95/2.11/2.31/2.46", col:"var(--fam-b)"},
+        {model:"arm12_resinv_ampfilm (Top-5 #4)", rf32:2.454, rf64:2.448, rf128:2.455, sharp:2.442, force:1.648, fwi:1.548, mw52:1.662, mw40:2.167, rise:"1.98/2.11/2.26/2.39", col:"var(--fam-c)", sep:true},
+        {model:"nd48_arm12_unified (Stage 1)",    rf32:2.416, rf64:2.417, rf128:2.452, sharp:2.382, force:1.420, fwi:1.271, mw52:1.550, mw40:2.056, rise:"1.90/2.04/2.22/2.36", col:"var(--fam-c)"},
+        {model:"nd48_arm12_unified_p2 (Top-5 #5)",rf32:2.400, rf64:2.396, rf128:2.418, sharp:2.365, force:1.361, fwi:1.207, mw52:1.541, mw40:2.052, rise:"1.89/2.03/2.20/2.33", col:"var(--ens)"}
+      ]
+    },
+    hemews: {
+      note: "Jean-Zay A100 unified 13-model evaluation on HEMEWS3D_test (n=200, job 147990). Family C models are evaluated strictly zero-shot via analytical 0.56 s ramp convolution — nd48_arm12_unified_p2 beats native 27k Lehmann (2024) mifno_orig_hf in Perrone rRMSE zero-shot!",
+      metrics: [
+        {key:"relL1",  label:"rel_L1 (phys) ↓",   lower:true},
+        {key:"rRMSE",  label:"Perrone rRMSE ↓",   lower:true},
+        {key:"minerva",label:"minerva rRMSE ↓",   lower:true},
+        {key:"rMAE",   label:"Perrone rMAE ↓",    lower:true},
+        {key:"absPgv", label:"|log10 PGV| med ↓", lower:true}
+      ],
+      columns: [
+        {key:"model",   label:"Model (Regime)", fmt:"txt"},
+        {key:"relL1",   label:"rel_L1", fmt:"num4", lower:true},
+        {key:"rMAE",    label:"Perrone rMAE", fmt:"num4", lower:true},
+        {key:"rRMSE",   label:"Perrone rRMSE", fmt:"num4", lower:true},
+        {key:"minerva", label:"minerva rRMSE", fmt:"num4", lower:true},
+        {key:"rfft",    label:"rFFT (0–1 / 1–2 / 2–5)", fmt:"raw"},
+        {key:"absPgv",  label:"|log10 PGV| med", fmt:"num4", lower:true}
+      ],
+      rows: [
+        {model:"MIFNO_ND_dv32_160ep_wiggles (Native, Top-5 #3)", relL1:1.5605, rMAE:0.1170, rRMSE:0.1920, minerva:0.1843, rfft:"−0.039 / −0.107 / −0.198", absPgv:0.0534, col:"var(--fam-b)"},
+        {model:"MIFNO3D_dv32_160ep_wiggles (Native, Top-5 #2)",  relL1:1.5780, rMAE:0.1175, rRMSE:0.1924, minerva:0.1846, rfft:"−0.051 / −0.098 / −0.179", absPgv:0.0644, col:"var(--fam-a)"},
+        {model:"MIFNO_ND_dv16_200ep_clip10 (Native)",            relL1:1.7036, rMAE:0.1231, rRMSE:0.2034, minerva:0.1957, rfft:"−0.062 / −0.150 / −0.252", absPgv:0.0744, col:"var(--fam-b)"},
+        {model:"MIFNO3D_dv16_200ep_noclip (Native, Top-5 #1)",   relL1:1.7920, rMAE:0.1280, rRMSE:0.2098, minerva:0.2016, rfft:"−0.058 / −0.126 / −0.227", absPgv:0.0895, col:"var(--fam-a)"},
+        {model:"mifno_orig_hf (Lehmann 2024 Native 27k)",        relL1:1.9029, rMAE:0.1325, rRMSE:0.2248, minerva:0.2149, rfft:"−0.067 / −0.135 / −0.240", absPgv:0.1040, col:"var(--muted)"},
+        {model:"nd48_arm12_unified_p2 (0-shot v3, Top-5 #5)",    relL1:1.9343, rMAE:0.1331, rRMSE:0.2167, minerva:0.2096, rfft:"−0.084 / −0.284 / −0.448", absPgv:0.1591, col:"var(--fam-c)", sep:true},
+        {model:"nd48_arm12_unified (0-shot v3 Stage 1)",         relL1:1.9523, rMAE:0.1337, rRMSE:0.2180, minerva:0.2109, rfft:"−0.092 / −0.289 / −0.454", absPgv:0.1637, col:"var(--fam-c)"},
+        {model:"arm12_resinv_ampfilm (0-shot v3, Top-5 #4)",     relL1:2.0126, rMAE:0.1371, rRMSE:0.2242, minerva:0.2167, rfft:"−0.082 / −0.295 / −0.458", absPgv:0.1623, col:"var(--fam-c)"},
+        {model:"v3final_nd48 (0-shot v3 pre-G1)",                relL1:2.0199, rMAE:0.1370, rRMSE:0.2284, minerva:0.2197, rfft:"−0.090 / −0.286 / −0.461", absPgv:0.1695, col:"var(--muted)"},
+        {model:"v3final_vanilla (0-shot v3 fixed)",              relL1:2.0602, rMAE:0.1390, rRMSE:0.2322, minerva:0.2233, rfft:"−0.091 / −0.295 / −0.472", absPgv:0.1745, col:"var(--muted)"}
+      ]
+    },
+    gates: {
+      note: "Exact physical symmetry audit across generations. Lower is better (log10 violation plotted above). Note the distinction between exact structural linearity R3 (2.02e-7) and un-enforced surface Betti reciprocity (6.6–8.5%).",
+      metrics: [
+        {key:"logR3",  label:"−log10(R3 Moment) ↑",  lower:false},
+        {key:"logDt",  label:"−log10(dt Drift) ↑",   lower:false},
+        {key:"logG1",  label:"−log10(G1 128³) ↑",    lower:false}
+      ],
+      columns: [
+        {key:"model",  label:"Model / Generation", fmt:"txt"},
+        {key:"r3m",    label:"R3 Moment", fmt:"raw"},
+        {key:"r3f",    label:"R3 Force", fmt:"raw"},
+        {key:"dt",     label:"100 vs 50 Hz dt", fmt:"raw"},
+        {key:"g1_64",  label:"Strict G1 (64³)", fmt:"raw"},
+        {key:"g1_128", label:"Strict G1 (128³)", fmt:"raw"},
+        {key:"m0",     label:"M0 ×0.01..100", fmt:"raw"},
+        {key:"recip",  label:"Surface Recip.", fmt:"raw"}
+      ],
+      rows: [
+        {model:"B0 / Lehmann 2024 (Fam A)",    r3m:"10.2–39%",  r3f:"N/A",       dt:"162–188% L∞",  g1_64:"N/A",      g1_128:"N/A",      m0:"Fails (32×)", recip:"Not enforced", logR3:0.6, logDt:0.0, logG1:0.0, col:"var(--bad-fg)"},
+        {model:"MIFNO_ND_dv32 (Fam B)",        r3m:"6.6%",      r3f:"N/A",       dt:"Fixed 50 Hz",  g1_64:"N/A",      g1_128:"N/A",      m0:"Exact (Thm 2)",recip:"Not enforced", logR3:1.18, logDt:0.0, logG1:0.0, col:"var(--fam-b)"},
+        {model:"v3final-nd48 (pre-G1 Fam C)",  r3m:"4.75e-7",   r3f:"4.75e-7",   dt:"0.004% L1",    g1_64:"28.8%",    g1_128:"69.0%",    m0:"Exact (Thm 2)",recip:"6.6–8.5%",    logR3:6.32, logDt:4.40, logG1:0.16, col:"var(--warn-fg)"},
+        {model:"arm12_resinv_ampfilm (Fam C)", r3m:"5.07e-7",   r3f:"5.07e-7",   dt:"0.002% L1",    g1_64:"0.0089%",  g1_128:"0.0089%",  m0:"Exact (Thm 2)",recip:"6.6–8.5%",    logR3:6.29, logDt:4.70, logG1:4.05, col:"var(--fam-c)"},
+        {model:"nd48_arm12_unified_p2 (Fam C)",r3m:"2.02e-7",   r3f:"1.62e-7",   dt:"0.0092% L1*",  g1_64:"0.0179%",  g1_128:"0.0187%",  m0:"Exact (Thm 2)",recip:"6.6–8.5%",    logR3:6.70, logDt:4.04, logG1:3.73, col:"var(--ens)"}
+      ]
+    },
+    step0: {
+      note: "Step-0 V4 ROI diagnostics (job 81882 + CPU DCT audit) & transparent record of tested negative/neutral hypotheses. All numbers verified directly from step0_v4_gpu_diag.json & diag_cpu_aliasing_dct.json.",
+      metrics: [
+        {key:"score", label:"Diagnostic Magnitude", lower:true}
+      ],
+      columns: [
+        {key:"model",   label:"Diagnostic / Tested Idea", fmt:"txt"},
+        {key:"metric",  label:"Verified Measurement", fmt:"raw"},
+        {key:"verdict", label:"Decision / Scientific Interpretation", fmt:"txt"}
+      ],
+      rows: [
+        {model:"Node-Aligned DCT-I vs FFT (1D-z LP16, n=400)", metric:"18.54% (FFT) → 13.61% (DCT-II) → 4.33% (DCT-I)", verdict:"ADOPT FOR V4: 4.3× lower 128³ vs 32³ vertical boundary mismatch (Lemma 4b).", score:4.33, col:"var(--ens)"},
+        {model:"nd48_p2 Train vs Test Generalization (n=200)", metric:"sharp 2.377/2.372; force 1.356/1.372; r130 2.461/2.392", verdict:"ZERO OVERFITTING: capacity dv=48→64 is safe; r130 gap reflects deeper train z_s (4.98 vs 4.58 km).", score:2.37, col:"var(--fam-b)"},
+        {model:"Per-Receiver Partial Regression (N=204,800)",  metric:"R²(R_hyp)=0.388, R²(T_S)=0.341; ΔR²(depth)=0.0059", verdict:"HIGH ROI: Re-enable @moveout_spread + @source_phys + 4 post-source 3D layers in V4.", score:3.88, col:"var(--v4)"},
+        {model:"Sub-Sample Jitter (3–5 Hz, nd48_p2)",          metric:"Force: 9.17 ms (A_proj=0.907) | Sharp Mom: 29.21 ms (0.393)", verdict:"Confirms deterministic shrinkage on sharp moments is epistemic (reducible).", score:2.92, col:"var(--fam-c)"},
+        {model:"B10 fft_fix (Negative Result)",                metric:"2.724 vs B9 2.687 (+0.037 worse)", verdict:"DROPPED: trained weights had adapted to legacy FFT path.", score:2.72, col:"var(--bad-fg)", sep:true},
+        {model:"Arm 3 LatentPST (Granados 2023, Negative)",    metric:"2.4624 vs p32 2.4540 (+0.0084 worse, P=0.000)", verdict:"DROPPED: bicubic warp blurs 3–5 Hz and cannot rotate mechanism radiation.", score:2.46, col:"var(--bad-fg)"},
+        {model:"Track 2 xy_coupled_2d + polar (Neutral)",      metric:"2.4523 vs arm12 2.4543 (−0.0020 for +8.2% params)", verdict:"ARCHIVED: gains were isotropic (axis −0.0025 vs diag −0.0017); 20× smaller than dv48+D4.", score:2.45, col:"var(--muted)"}
+      ]
+    }
+  };
+
+  let curBench = "adastra";
+  let curMetric = "leteil";
+  let sortCol = null, sortAsc = true;
+
+  function renderBench() {
+    const bd = BENCH_DATA[curBench];
+    document.getElementById("benchHeaderNote").textContent = bd.note;
+    const pills = document.getElementById("chartMetricPills");
+    pills.innerHTML = bd.metrics.map(m =>
+      `<button class="pill ${m.key === curMetric ? "active" : ""}" data-m="${m.key}" type="button">${m.label}</button>`
+    ).join("");
+    pills.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () => {
+      curMetric = b.dataset.m;
+      renderBench();
+    }));
+    renderBenchChart();
+    renderBenchTable();
+  }
+
+  function renderBenchChart() {
+    const bd = BENCH_DATA[curBench];
+    const mDef = bd.metrics.find(m => m.key === curMetric) || bd.metrics[0];
+    const validRows = bd.rows.filter(r => typeof r[mDef.key] === "number" && !Number.isNaN(r[mDef.key]));
+    const fg = cssVar("--fg"), muted = cssVar("--muted"), rule = cssVar("--rule"), ok = cssVar("--best-fg");
+    const W = 1180, padL = 295, padR = 85, padT = 28, padB = 24;
+    const rowH = Math.min(30, Math.max(20, (285 - padT - padB) / Math.max(1, validRows.length)));
+    const H = padT + padB + rowH * validRows.length;
+    const svgEl = document.getElementById("benchChartSvg");
+    svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const vals = validRows.map(r => r[mDef.key]);
+    const cis  = validRows.map(r => mDef.ciKey ? (r[mDef.ciKey] || 0) : 0);
+    const vmax = Math.max(...vals.map((v, i) => v + cis[i])) * 1.07;
+    const vmin = mDef.lower ? Math.max(0, Math.min(...vals.map((v, i) => v - cis[i])) * 0.85) : 0;
+    const bestVal = mDef.lower ? Math.min(...vals) : Math.max(...vals);
+    const sx = v => padL + ((v - vmin) / Math.max(vmax - vmin, 1e-6)) * (W - padL - padR);
+
+    let svg = `<rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+    svg += `<text x="${padL}" y="17" font-size="11" font-weight="600" fill="${fg}">${mDef.label} &mdash; click metric pills above or column headers below to explore</text>`;
+    for (let g = 0; g <= 4; g++) {
+      const gv = vmin + (g / 4) * (vmax - vmin);
+      const x = sx(gv);
+      svg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${H-padB}" stroke="${rule}" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${x.toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="9.5" font-family="IBM Plex Mono, monospace" fill="${muted}">${gv.toFixed(2)}</text>`;
+    }
+
+    validRows.forEach((r, idx) => {
+      const y = padT + idx * rowH + 3;
+      const bh = rowH - 7;
+      const val = r[mDef.key];
+      const ci = mDef.ciKey ? (r[mDef.ciKey] || 0) : 0;
+      const xEnd = sx(val);
+      const isBest = Math.abs(val - bestVal) < 1e-9;
+      svg += `<text x="${padL-8}" y="${(y + bh/2 + 3.5).toFixed(1)}" text-anchor="end" font-size="10.2" font-weight="${isBest ? 700 : 500}" fill="${isBest ? ok : fg}">${r.model}</text>`;
+      svg += `<rect x="${padL}" y="${y.toFixed(1)}" width="${Math.max(2, xEnd - padL).toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${r.col || "var(--accent)"}" opacity="${isBest ? 0.95 : 0.78}"/>`;
+      if (ci > 0) {
+        const xl = sx(val - ci), xr = sx(val + ci), ym = y + bh / 2;
+        svg += `<line x1="${xl.toFixed(1)}" y1="${ym.toFixed(1)}" x2="${xr.toFixed(1)}" y2="${ym.toFixed(1)}" stroke="${fg}" stroke-width="1.5"/>`;
+        svg += `<line x1="${xl.toFixed(1)}" y1="${(ym-4).toFixed(1)}" x2="${xl.toFixed(1)}" y2="${(ym+4).toFixed(1)}" stroke="${fg}" stroke-width="1.3"/>`;
+        svg += `<line x1="${xr.toFixed(1)}" y1="${(ym-4).toFixed(1)}" x2="${xr.toFixed(1)}" y2="${(ym+4).toFixed(1)}" stroke="${fg}" stroke-width="1.3"/>`;
+      }
+      const lblX = (ci > 0 ? sx(val + ci) : xEnd) + 7;
+      const txtVal = ci > 0 ? `${val.toFixed(4)} ±${ci.toFixed(4)}` : (val < 1 ? val.toFixed(4) : val.toFixed(3));
+      svg += `<text x="${lblX.toFixed(1)}" y="${(y + bh/2 + 3.5).toFixed(1)}" font-size="9.6" font-weight="${isBest ? 700 : 500}" font-family="IBM Plex Mono, monospace" fill="${isBest ? ok : fg}">${txtVal}</text>`;
+    });
+    svgEl.innerHTML = svg;
+  }
+
+  function renderBenchTable() {
+    const bd = BENCH_DATA[curBench];
+    let rows = [...bd.rows];
+    if (sortCol) {
+      rows.sort((a, b) => {
+        const va = a[sortCol], vb = b[sortCol];
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        if (typeof va === "number" && typeof vb === "number") return sortAsc ? va - vb : vb - va;
+        return sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+      });
+    }
+    // Compute best per numeric column with lower flag
+    const bestMap = {};
+    bd.columns.forEach(c => {
+      if (typeof c.lower === "boolean") {
+        const nums = bd.rows.map(r => r[c.key]).filter(v => typeof v === "number");
+        if (nums.length) bestMap[c.key] = c.lower ? Math.min(...nums) : Math.max(...nums);
+      }
+    });
+
+    let html = `<table><thead><tr>`;
+    bd.columns.forEach(c => {
+      const arrow = sortCol === c.key ? (sortAsc ? " ▲" : " ▼") : "";
+      html += `<th data-col="${c.key}">${c.label}${arrow}</th>`;
+    });
+    html += `</tr></thead><tbody>`;
+    rows.forEach(r => {
+      html += `<tr class="${r.sep ? "sep" : ""}">`;
+      bd.columns.forEach(c => {
+        const v = r[c.key];
+        const isBest = bestMap[c.key] !== undefined && typeof v === "number" && Math.abs(v - bestMap[c.key]) < 1e-9;
+        let cls = isBest ? "best" : "";
+        if (c.fmt === "txt") cls = (cls + " txt").trim();
+        let out = "—";
+        if (v !== null && v !== undefined) {
+          if (c.fmt === "ci") out = `${v.toFixed(4)} ± ${r[c.ciKey].toFixed(4)}`;
+          else if (c.fmt === "num1") out = v.toFixed(2);
+          else if (c.fmt === "num2") out = v.toFixed(2);
+          else if (c.fmt === "num3") out = v.toFixed(3);
+          else if (c.fmt === "num4") out = v.toFixed(4);
+          else out = String(v);
+        }
+        html += `<td class="${cls}">${out}</td>`;
+      });
+      html += `</tr>`;
+    });
+    html += `</tbody></table>`;
+    const wrap = document.getElementById("benchTableWrap");
+    wrap.innerHTML = html;
+    wrap.querySelectorAll("thead th").forEach(th => th.addEventListener("click", () => {
+      const k = th.dataset.col;
+      if (sortCol === k) sortAsc = !sortAsc;
+      else { sortCol = k; sortAsc = true; }
+      renderBenchTable();
+    }));
+  }
+
+  document.querySelectorAll("#benchTabs .pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#benchTabs .pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curBench = btn.dataset.bench;
+      curMetric = BENCH_DATA[curBench].metrics[0].key;
+      sortCol = null;
+      renderBench();
+    });
+  });
+
+  // Initial render
+  renderAllLabs();
+  renderBench();
+})();
+</script>
+</body>
+</html>
